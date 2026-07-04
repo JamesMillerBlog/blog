@@ -73,21 +73,32 @@ jobs:
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
         working-directory: infrastructure/stacks/site/ephemeral
         run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo 'FATAL: PR_NUMBER is not numeric' >&2; exit 1; }
+
+          tf_import() {
+            local out rc=0
+            out=$(terraform import "$@" 2>&1) || rc=$?
+            if [[ $rc -ne 0 ]] && ! grep -qiE 'already managed|already exists|already imported' <<< "$out"; then
+              echo "FATAL: terraform import failed: ${out}" >&2
+              exit $rc
+            fi
+          }
+
           terraform init \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
             -backend-config="key=ephemeral/pr-${PR_NUMBER}/terraform.tfstate" \
             -backend-config="region=eu-west-2"
 
           if ! terraform state list 2>/dev/null | grep -q "^cloudflare_r2_bucket.preview$"; then
-            terraform import -var="pr_number=${PR_NUMBER}" \
+            tf_import -var="pr_number=${PR_NUMBER}" \
               cloudflare_r2_bucket.preview \
-              "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/default" || true
+              "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/default"
           fi
 
           if ! terraform state list 2>/dev/null | grep -q "^cloudflare_workers_script.auth$"; then
-            terraform import -var="pr_number=${PR_NUMBER}" \
+            tf_import -var="pr_number=${PR_NUMBER}" \
               cloudflare_workers_script.auth \
-              "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}" || true
+              "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}"
           fi
 
           ROUTE_ID=$(curl -sf \
@@ -96,9 +107,9 @@ jobs:
             jq -r --arg p "pr-${PR_NUMBER}.staging.jamesmiller.blog/*" \
             '.result[] | select(.pattern == $p) | .id // empty')
           if [[ -n "$ROUTE_ID" ]] && ! terraform state list 2>/dev/null | grep -q "^cloudflare_workers_route.auth$"; then
-            terraform import -var="pr_number=${PR_NUMBER}" \
+            tf_import -var="pr_number=${PR_NUMBER}" \
               cloudflare_workers_route.auth \
-              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}" || true
+              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}"
           fi
 
           terraform apply -auto-approve \

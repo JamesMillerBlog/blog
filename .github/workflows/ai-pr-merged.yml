@@ -80,6 +80,10 @@ jobs:
             -backend-config="region=eu-west-2"
           terraform destroy -auto-approve \
             -var="pr_number=${PR_NUMBER}" || true
+          # cloudflare_r2_custom_domain is managed via API (provider does not support import)
+          curl -sf -X DELETE \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom/pr-${PR_NUMBER}.staging.jamesmiller.blog" || true
 
       - name: Mark GitHub deployment inactive
         env:

@@ -83,7 +83,7 @@ jobs:
       should_preview: ${{ steps.set_preview.outputs.should_preview }}
 
     concurrency:
-      group: ai-pr-${{ needs.gate.outputs.pr_number }}
+      group: preview-pr-${{ needs.gate.outputs.pr_number }}
       cancel-in-progress: true
 
     permissions:
@@ -142,7 +142,7 @@ jobs:
             post_reply "🔄 **Resuming preview deployment...** [View run](${RUN_URL})"
           elif [[ "$COMMENT_BODY" == '/review' ]]; then
             post_reply "🔍 **AI review triggered...** [View run](${RUN_URL})"
-          elif [[ "$COMMENT_BODY" == /council * ]]; then
+          elif [[ "$COMMENT_BODY" == '/council '* ]]; then
             QUESTION="${COMMENT_BODY#/council }"
             post_reply "🧠 **Running council on:** ${QUESTION} [View run](${RUN_URL})"
           else
@@ -288,7 +288,7 @@ jobs:
       - name: Set preview flag
         id: set_preview
         run: |
-          if [[ "$COMMENT_BODY" == '/resume' ]] || [[ "$COMMENT_BODY" == /ai * ]]; then
+          if [[ "$COMMENT_BODY" == '/resume' ]] || [[ "$COMMENT_BODY" == '/ai '* ]]; then
             echo 'should_preview=true' >> $GITHUB_OUTPUT
           else
             echo 'should_preview=false' >> $GITHUB_OUTPUT
@@ -301,6 +301,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: staging
+
+    concurrency:
+      group: 'preview-pr-${{ needs.respond.outputs.pr_number }}'
+      cancel-in-progress: true
 
     permissions:
       id-token: write
@@ -351,10 +355,45 @@ jobs:
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
         working-directory: infrastructure/stacks/site/ephemeral
         run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo 'FATAL: PR_NUMBER is not numeric' >&2; exit 1; }
+
+          tf_import() {
+            local out rc=0
+            out=$(terraform import "$@" 2>&1) || rc=$?
+            if [[ $rc -ne 0 ]] && ! grep -qiE 'already managed|already exists|already imported' <<< "$out"; then
+              echo "FATAL: terraform import failed: ${out}" >&2
+              exit $rc
+            fi
+          }
+
           terraform init \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
             -backend-config="key=ephemeral/pr-${PR_NUMBER}/terraform.tfstate" \
             -backend-config="region=eu-west-2"
+
+          if ! terraform state list 2>/dev/null | grep -q "^cloudflare_r2_bucket.preview$"; then
+            tf_import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_r2_bucket.preview \
+              "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/default"
+          fi
+
+          if ! terraform state list 2>/dev/null | grep -q "^cloudflare_workers_script.auth$"; then
+            tf_import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_workers_script.auth \
+              "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}"
+          fi
+
+          ROUTE_ID=$(curl -sf \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/zones/${TF_VAR_cloudflare_zone_id}/workers/routes" | \
+            jq -r --arg p "pr-${PR_NUMBER}.staging.jamesmiller.blog/*" \
+            '.result[] | select(.pattern == $p) | .id // empty')
+          if [[ -n "$ROUTE_ID" ]] && ! terraform state list 2>/dev/null | grep -q "^cloudflare_workers_route.auth$"; then
+            tf_import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_workers_route.auth \
+              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}"
+          fi
+
           terraform apply -auto-approve \
             -var="pr_number=${PR_NUMBER}"
 

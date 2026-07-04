@@ -105,9 +105,16 @@ resolve_review_thread() {
 }
 
 echo "=== Posting delta review results to finding threads ===" >&2
-FINDING_COMMENTS=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/comments" \
-  --jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | test("\\*\\*(CRITICAL|HIGH) finding")) | {id: .id, body: .body}]' \
+INLINE_FINDING_COMMENTS=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/comments" \
+  --jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | test("\\*\\*(CRITICAL|HIGH) finding")) | {id: .id, body: .body, type: "inline"}]' \
   2>/dev/null || echo '[]')
+TIMELINE_FINDING_COMMENTS=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+  --jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | test("\\*\\*(CRITICAL|HIGH) finding")) | {id: .id, body: .body, type: "timeline"}]' \
+  2>/dev/null || echo '[]')
+FINDING_COMMENTS=$(jq -n \
+  --argjson a "$INLINE_FINDING_COMMENTS" \
+  --argjson b "$TIMELINE_FINDING_COMMENTS" \
+  '$a + $b' 2>/dev/null || echo '[]')
 
 RESULT_COUNT=$(printf '%s' "$DELTA_JSON" | jq '.results | length' 2>/dev/null || echo '0')
 UNRESOLVED_FINDINGS='[]'
@@ -122,22 +129,24 @@ for i in $(seq 0 $(( RESULT_COUNT - 1 ))); do
   LOCATION=$(printf '%s' "$FINDINGS" | jq -r ".[$FINDING_IDX].location" 2>/dev/null || true)
 
   COMMENT_ID=""
+  COMMENT_TYPE=""
   if [[ -n "$LOCATION" ]]; then
-    COMMENT_ID=$(printf '%s' "$FINDING_COMMENTS" | \
-      jq -r --arg loc "$LOCATION" \
-        '[.[] | select(.body | contains($loc))] | first | .id // empty' \
+    FOUND_COMMENT=$(printf '%s' "$FINDING_COMMENTS" | \
+      jq -c --arg loc "$LOCATION" \
+        '[.[] | select(.body | contains($loc))] | first // empty' \
       2>/dev/null || true)
+    COMMENT_ID=$(printf '%s' "$FOUND_COMMENT" | jq -r '.id // empty' 2>/dev/null || true)
+    COMMENT_TYPE=$(printf '%s' "$FOUND_COMMENT" | jq -r '.type // empty' 2>/dev/null || true)
   fi
 
   if [[ "$STATUS" == 'RESOLVED' ]]; then
     MSG="✅ **Delta review (iter ${FIX_ITER}):** Fix confirmed — ${REASON}"
     if [[ -n "$COMMENT_ID" && "$COMMENT_ID" =~ ^[0-9]+$ ]]; then
-      resolve_review_thread "$COMMENT_ID"
-      # Update original finding comment: replace severity emoji with ✅
       ORIG_BODY=$(printf '%s' "$FINDING_COMMENTS" | \
         jq -r --argjson cid "$COMMENT_ID" \
           '[.[] | select(.id == $cid)] | first | .body // empty' \
         2>/dev/null || true)
+      UPDATED_BODY=""
       if [[ -n "$ORIG_BODY" ]]; then
         UPDATED_BODY=$(python3 -c "
 import sys
@@ -148,8 +157,16 @@ for emoji in ['\U0001f534', '\U0001f7e0']:
         break
 sys.stdout.write(body)
 " <<< "$ORIG_BODY" 2>/dev/null || true)
+      fi
+      if [[ "$COMMENT_TYPE" == 'inline' ]]; then
+        resolve_review_thread "$COMMENT_ID"
         if [[ -n "$UPDATED_BODY" ]]; then
           gh api "repos/${REPO}/pulls/comments/${COMMENT_ID}" \
+            --method PATCH --field body="$UPDATED_BODY" 2>/dev/null || true
+        fi
+      else
+        if [[ -n "$UPDATED_BODY" ]]; then
+          gh api "repos/${REPO}/issues/comments/${COMMENT_ID}" \
             --method PATCH --field body="$UPDATED_BODY" 2>/dev/null || true
         fi
       fi
@@ -170,8 +187,12 @@ sys.stdout.write(body)
   fi
 
   if [[ -n "$COMMENT_ID" && "$COMMENT_ID" =~ ^[0-9]+$ ]]; then
-    gh api "repos/${REPO}/pulls/comments/${COMMENT_ID}/replies" \
-      --method POST --field body="$MSG" 2>/dev/null || true
+    if [[ "$COMMENT_TYPE" == 'inline' ]]; then
+      gh api "repos/${REPO}/pulls/comments/${COMMENT_ID}/replies" \
+        --method POST --field body="$MSG" 2>/dev/null || true
+    else
+      gh pr comment "$PR_NUMBER" --body "$MSG" 2>/dev/null || true
+    fi
   else
     gh pr comment "$PR_NUMBER" --body "$MSG" 2>/dev/null || true
   fi

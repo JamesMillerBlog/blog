@@ -103,6 +103,7 @@ export const TagCloudSection = ({ tags, selectedTag, onTagSelect }: Props): Reac
           return (
             <button
               key={tag}
+              data-tag={tag}
               ref={(el) => {
                 tagRefs.current[tag] = el
               }}

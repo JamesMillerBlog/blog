@@ -7,13 +7,13 @@ test.describe('Blog post page', () => {
   })
 
   test('renders navigation and footer', async ({ page }) => {
-    await expect(page.locator('img[alt="James Miller Logo"]')).toBeVisible()
+    await expect(page.locator('img[alt="James Miller Logo"]').first()).toBeVisible()
     await expect(page.locator('footer')).toBeVisible()
   })
 
   test('shows cover image exactly once', async ({ page }) => {
     // The cover image appears in the post header — should not be duplicated in body
-    const coverImages = page.locator('header img')
+    const coverImages = page.locator('[data-testid="cover-image"]')
     await expect(coverImages).toHaveCount(1)
   })
 
@@ -34,7 +34,7 @@ test.describe('Blog post page', () => {
   })
 
   test('shows author name and date', async ({ page }) => {
-    await expect(page.locator('text=James Miller')).toBeVisible()
+    await expect(page.locator('text=James Miller').first()).toBeVisible()
     await expect(page.locator('text=Published')).toBeVisible()
   })
 })

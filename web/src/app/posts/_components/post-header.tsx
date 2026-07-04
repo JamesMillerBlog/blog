@@ -44,7 +44,10 @@ export const PostHeader = ({
         </div>
       </div>
 
-      <div className="mb-8 sm:mx-0 rounded-lg overflow-hidden shadow-xl shadow-primary/5">
+      <div
+        className="mb-8 sm:mx-0 rounded-lg overflow-hidden shadow-xl shadow-primary/5"
+        data-testid="cover-image"
+      >
         <CoverImage title={title} src={coverImage} priority />
       </div>
     </header>

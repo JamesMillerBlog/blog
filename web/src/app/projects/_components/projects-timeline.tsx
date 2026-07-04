@@ -57,6 +57,7 @@ export const ProjectsTimeline = ({
         {categories.map((category) => (
           <button
             key={category}
+            data-category={category}
             onClick={() => setSelectedCategory(category)}
             className={`px-4 py-1.5 font-headline transition-all duration-300 cursor-pointer ${
               selectedCategory === category

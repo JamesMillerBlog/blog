@@ -5,13 +5,13 @@ on:
     types: [opened, synchronize, reopened]
 
 jobs:
-  preview:
+  deploy:
     # Skip bot PRs - they deploy via ai-issue.yml
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       !contains(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     environment: staging
 
     concurrency:
@@ -24,10 +24,13 @@ jobs:
       pull-requests: write
       deployments: write
 
+    outputs:
+      preview_url: ${{ steps.set-url.outputs.preview_url }}
+
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       BRANCH: ${{ github.head_ref }}
-      TF_VERSION: "1.9.5"
+      TF_VERSION: '1.9.5'
       PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}.staging.jamesmiller.blog
 
     steps:
@@ -43,7 +46,7 @@ jobs:
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - uses: pnpm/action-setup@d15e628ca66d93ee5f352c71671a7bc6a97af5c9 # v6.4.0
         with:
@@ -150,34 +153,13 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_SESSION_TOKEN: ""
+          AWS_SESSION_TOKEN: ''
           R2_ENDPOINT: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
         run: |
           aws s3 sync web/out/ "s3://jamesmiller-blog-pr-${PR_NUMBER}/" \
             --endpoint-url "${R2_ENDPOINT}" \
             --region auto \
             --delete
-
-      - name: Install Playwright
-        run: cd web && pnpm exec playwright install --with-deps chromium
-
-      - name: Run E2E tests against preview
-        env:
-          PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
-          PLAYWRIGHT_BASIC_AUTH_USERNAME: ${{ secrets.BASIC_AUTH_USERNAME }}
-          PLAYWRIGHT_BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD }}
-        run: cd web && pnpm test:e2e --reporter=github,html
-        continue-on-error: true
-
-      - name: Upload Playwright report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: playwright-report-pr-${{ env.PR_NUMBER }}
-          path: |
-            web/e2e/playwright-report/
-            web/e2e/test-results/
-          retention-days: 14
 
       - name: Register GitHub deployment
         env:
@@ -199,17 +181,18 @@ jobs:
             -f environment_url="${PREVIEW_URL}" \
             -f description='Preview live'
 
+      - name: Set preview URL output
+        id: set-url
+        run: echo "preview_url=${PREVIEW_URL}" >> "$GITHUB_OUTPUT"
+
       - name: Comment - preview ready
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          REPORT_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh pr comment "${PR_NUMBER}" --repo "${{ github.repository }}" --body "**Preview ready:** ${PREVIEW_URL}
 
-          Login with staging credentials.
-
-          **E2E tests:** [View Playwright report](${REPORT_URL})"
+          Login with staging credentials. E2E tests are running separately."
 
       - name: Comment - deployment failed
         if: failure()
@@ -219,3 +202,66 @@ jobs:
           gh pr comment "${PR_NUMBER}" --repo "${{ github.repository }}" --body "**Preview deployment failed.**
 
           [View run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+
+  e2e:
+    needs: deploy
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      pull-requests: write
+
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PREVIEW_URL: ${{ needs.deploy.outputs.preview_url }}
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '22'
+
+      - uses: pnpm/action-setup@d15e628ca66d93ee5f352c71671a7bc6a97af5c9 # v6.4.0
+        with:
+          version: 9
+
+      - name: Install web dependencies
+        run: cd web && pnpm install --frozen-lockfile
+
+      - name: Install Playwright
+        run: cd web && pnpm exec playwright install --with-deps chromium
+
+      - name: Run E2E tests against preview
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
+          PLAYWRIGHT_BASIC_AUTH_USERNAME: ${{ secrets.BASIC_AUTH_USERNAME }}
+          PLAYWRIGHT_BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD }}
+        run: cd web && pnpm test:e2e --reporter=github,html
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: playwright-report-pr-${{ env.PR_NUMBER }}
+          path: |
+            web/e2e/playwright-report/
+            web/e2e/test-results/
+          retention-days: 14
+
+      - name: Comment - E2E results
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          E2E_STATUS: ${{ job.status }}
+        run: |
+          REPORT_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [[ "$E2E_STATUS" == 'success' ]]; then
+            STATUS_LINE='**E2E tests passed.**'
+          else
+            STATUS_LINE='**E2E tests failed.**'
+          fi
+          gh pr comment "${PR_NUMBER}" --repo "${{ github.repository }}" --body "${STATUS_LINE}
+
+          [View Playwright report](${REPORT_URL})"

@@ -312,23 +312,16 @@ jobs:
             -backend-config="key=ephemeral/pr-${PR_NUMBER}/terraform.tfstate" \
             -backend-config="region=eu-west-2"
 
-          terraform import -var="pr_number=${PR_NUMBER}" \
-            cloudflare_r2_bucket.preview \
-            "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/default"
-
-          tf_rc=$?
-          if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
-            echo 'FATAL: terraform import failed' >&2
-            exit $tf_rc
+          if ! terraform state list 2>/dev/null | grep -q "^cloudflare_r2_bucket.preview$"; then
+            terraform import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_r2_bucket.preview \
+              "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/default" || true
           fi
 
-          terraform import -var="pr_number=${PR_NUMBER}" \
-            cloudflare_workers_script.auth \
-            "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}"
-          tf_rc=$?
-          if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
-            echo 'FATAL: terraform import failed' >&2
-            exit $tf_rc
+          if ! terraform state list 2>/dev/null | grep -q "^cloudflare_workers_script.auth$"; then
+            terraform import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_workers_script.auth \
+              "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}" || true
           fi
 
           ROUTE_ID=$(curl -sf \
@@ -336,15 +329,10 @@ jobs:
             "https://api.cloudflare.com/client/v4/zones/${TF_VAR_cloudflare_zone_id}/workers/routes" | \
             jq -r --arg p "pr-${PR_NUMBER}.staging.jamesmiller.blog/*" \
             '.result[] | select(.pattern == $p) | .id // empty')
-          if [[ -n "$ROUTE_ID" ]]; then
+          if [[ -n "$ROUTE_ID" ]] && ! terraform state list 2>/dev/null | grep -q "^cloudflare_workers_route.auth$"; then
             terraform import -var="pr_number=${PR_NUMBER}" \
               cloudflare_workers_route.auth \
-              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}"
-            tf_rc=$?
-            if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
-              echo 'FATAL: terraform import failed' >&2
-              exit $tf_rc
-            fi
+              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}" || true
           fi
 
           terraform apply -auto-approve \

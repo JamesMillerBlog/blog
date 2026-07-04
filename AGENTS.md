@@ -134,7 +134,7 @@ Claude runs in container via `pnpm claude` (no rebuild) or `pnpm claude:fresh` (
 
 ### AI Development (OpenCode/pi)
 
-Nine workflows automate issue implementation, PR review, and blog improvement using OpenCode:
+Ten workflows automate issue implementation, PR review, and blog improvement using OpenCode:
 
 | Workflow                       | Trigger                                                              | What it does                                                                                                                                              |
 | ------------------------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -145,6 +145,7 @@ Nine workflows automate issue implementation, PR review, and blog improvement us
 | `ai-pr-review.yml`             | PR opened, reopened, commits pushed - except skips if pi[bot] pushes (same-repo only) | Runs multi-agent AI review (claude-sonnet-4-6) on the PR diff, posts verdict, dispatches auto-fix if DO_NOT_PUSH and iterations < 3, labels PR needs-human after max iterations |
 | `ai-pr-review-respond.yml`     | `repository_dispatch: pr-review-needs-fix`                           | Validates inputs, applies deepseek-v4-pro fixes for CRITICAL/HIGH findings, pushes (triggering re-review), tracks iterations via PR labels, posts emoji status |
 | `ai-pr-merged.yml`             | AI-generated PR merged (auto)                                        | Closes linked issue, destroys ephemeral preview environment (Terraform destroy), marks deployment inactive                                                |
+| `pr-preview.yml`               | PR opened, reopened, synchronize (non-bot)                           | Deploys preview environment for human PRs: Terraform apply, build, deploy to R2, run E2E tests, register GitHub deployment                               |
 | `ai-blog-suggestions.yml`      | Monthly schedule (1st of month) or manual trigger (repo owner)       | Runs blog improvement radar: researches competitor blogs & trends, generates 8-15 prioritized suggestions, creates GitHub issue with `blog-radar` label  |
 | `destroy-preview-manual.yml`   | Manual workflow trigger (repo owner)                                 | Destroys PR preview environment(s) by PR number, or all previews if none specified                                                                       |
 

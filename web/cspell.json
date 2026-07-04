@@ -58,7 +58,13 @@
     "behavioural",
     "POSTHOG",
     "crossfade",
-    "pageleave"
+    "pageleave",
+    "standardised",
+    "formalise",
+    "colouring",
+    "optimisation",
+    "Edsger",
+    "Blockquotes"
   ],
   "ignorePaths": [
     "node_modules",

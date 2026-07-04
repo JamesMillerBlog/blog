@@ -283,16 +283,12 @@ if without_test:
             print(f'  {f} ({lines} lines)')
         except:
             print(f'  {f}')
-" >"$REPORT_DIR/test-gaps.txt" 2>/dev/null
+" >>"$REPORT" 2>/dev/null
 
-cat "$REPORT_DIR/test-gaps.txt" | while IFS= read -r line; do
-  echo "  $line"
-done
-
-# Count untested files
-UNTESTED=$(grep -c '^  src/' "$REPORT_DIR/test-gaps.txt" 2>/dev/null || echo "0")
-TESTED=$(grep 'Files with tests:' "$REPORT_DIR/test-gaps.txt" | grep -o '[0-9]\+' || echo "0")
-TOTAL_FILES=$(grep 'Total source files:' "$REPORT_DIR/test-gaps.txt" | grep -o '[0-9]\+' || echo "0")
+# Count untested files from report output
+UNTESTED=$(grep -c '^  src/' "$REPORT" 2>/dev/null || echo "0")
+TESTED=$(grep 'Files with tests:' "$REPORT" | tail -1 | grep -o '[0-9]\+' || echo "0")
+TOTAL_FILES=$(grep 'Total source files:' "$REPORT" | tail -1 | grep -o '[0-9]\+' || echo "0")
 
 if [ "$UNTESTED" -eq 0 ] 2>/dev/null; then
   pass "Every source file has a corresponding test"
@@ -341,25 +337,12 @@ stage_done
 stage "5. Build Check"
 cd "$PROJECT_ROOT/web"
 
-# Ensure _posts has at least one post — Next.js output:export rejects dynamic
-# routes with empty generateStaticParams(), even if that's a valid runtime state.
-PLACEHOLDER_POST="_posts/ci-placeholder.mdx"
-PLACEHOLDER_CREATED=false
-if [ ! -d "_posts" ] || [ -z "$(ls _posts/*.mdx 2>/dev/null)" ]; then
-  mkdir -p _posts
-  printf -- '---\ntitle: CI Placeholder\ndate: "2024-01-01"\ncoverImage: /placeholder.jpg\nauthor:\n  name: CI\n  picture: /placeholder.jpg\nexcerpt: Placeholder post for CI builds.\nogImage:\n  url: /placeholder.jpg\n---\nPlaceholder.\n' \
-    > "$PLACEHOLDER_POST"
-  PLACEHOLDER_CREATED=true
-fi
-
 echo "  → Running next build (this may take a minute)..."
 if pnpm build >/dev/null 2>&1; then
   pass "Next.js build succeeds"
 else
   fail "Next.js build failed"
 fi
-
-[ "$PLACEHOLDER_CREATED" = true ] && rm -f "$PLACEHOLDER_POST"
 
 stage_done
 cd "$PROJECT_ROOT"
@@ -452,11 +435,13 @@ else
   mv "$REPORT_DIR/spell-filtered.txt" "$REPORT_DIR/spell.txt"
   SPELL_COUNT=$(wc -l <"$REPORT_DIR/spell.txt" 2>/dev/null || echo "0")
   if [ "$SPELL_COUNT" -gt 0 ] 2>/dev/null; then
-    warn "${SPELL_COUNT} potential spelling errors — see ${REPORT_DIR}/spell.txt"
-    echo "  Sample:"
-    head -10 "$REPORT_DIR/spell.txt" | while read -r line; do
-      echo "    $line"
-    done
+    warn "${SPELL_COUNT} potential spelling errors"
+    {
+      echo ""
+      echo '```'
+      cat "$REPORT_DIR/spell.txt"
+      echo '```'
+    } >>"$REPORT"
   else
     pass "No spelling errors"
   fi
@@ -748,10 +733,11 @@ Be specific. Cite exact file paths and line numbers. Do not be vague or generic.
 Every finding must reference a real file in this codebase."
 
   printf '%s' "$AI_PROMPT" |
-    pi --agent-team-subagent-skills disabled \
-      --no-session \
-      --model opencode-go/deepseek-v4-pro \
-      2>&1 | tee "$REPORT_DIR/ai-run.log" | tail -30
+    env -u GH_PR_CREATE_TOKEN -u GH_TOKEN \
+      pi --agent-team-subagent-skills disabled \
+        --no-session \
+        --model opencode-go/deepseek-v4-pro \
+        2>&1 | tee "$REPORT_DIR/ai-run.log" | tail -30
 
   if [ -f "$REPORT_DIR/ai-review.md" ]; then
     REVIEW_LINES=$(wc -l <"$REPORT_DIR/ai-review.md")

@@ -303,7 +303,7 @@ jobs:
     environment: staging
 
     concurrency:
-      group: 'preview-pr-${{ needs.respond.outputs.pr_number }}'
+      group: "preview-pr-${{ needs.respond.outputs.pr_number }}"
       cancel-in-progress: true
 
     permissions:

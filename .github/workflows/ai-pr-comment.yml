@@ -360,7 +360,7 @@ jobs:
           tf_import() {
             local out rc=0
             out=$(terraform import "$@" 2>&1) || rc=$?
-            if [[ $rc -ne 0 ]] && ! grep -qiE 'already managed|already exists|already imported' <<< "$out"; then
+            if [[ $rc -ne 0 ]] && ! grep -qiE 'already managed|already exists|already imported|not found|404' <<< "$out"; then
               echo "FATAL: terraform import failed: ${out}" >&2
               exit $rc
             fi

@@ -15,7 +15,7 @@ jobs:
     environment: staging
 
     concurrency:
-      group: preview-pr-${{ github.event.pull_request.number }}
+      group: preview-pr-${{ env.PR_NUMBER }}
       cancel-in-progress: true
 
     permissions:
@@ -80,11 +80,21 @@ jobs:
 
           terraform import -var="pr_number=${PR_NUMBER}" \
             cloudflare_r2_bucket.preview \
-            "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}" 2>/dev/null || true
+            "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}"
+          tf_rc=$?
+          if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
+            echo 'FATAL: terraform import failed' >&2
+            exit $tf_rc
+          fi
 
           terraform import -var="pr_number=${PR_NUMBER}" \
             cloudflare_workers_script.auth \
-            "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}" 2>/dev/null || true
+            "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}"
+          tf_rc=$?
+          if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
+            echo 'FATAL: terraform import failed' >&2
+            exit $tf_rc
+          fi
 
           ROUTE_ID=$(curl -sf \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
@@ -94,7 +104,12 @@ jobs:
           if [[ -n "$ROUTE_ID" ]]; then
             terraform import -var="pr_number=${PR_NUMBER}" \
               cloudflare_workers_route.auth \
-              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}" 2>/dev/null || true
+              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}"
+            tf_rc=$?
+            if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
+              echo 'FATAL: terraform import failed' >&2
+              exit $tf_rc
+            fi
           fi
 
           terraform apply -auto-approve \
@@ -117,9 +132,12 @@ jobs:
           NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
         run: cd web && pnpm build
 
-      # R2 credentials use long-lived static keys.
-      # TODO: scope to single-bucket write-only; migrate to ephemeral
-      # OIDC-style token exchange when Cloudflare supports it for R2 S3 API.
+      # R2 credentials: long-lived static keys with full bucket read/write/delete.
+      # TODO: scope to per-bucket write-only API token.
+      #   In Cloudflare Dashboard > R2, create API Token with
+      #   Object Read & Write scoped to jamesmiller-blog-pr-* prefix.
+      #   Update R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets.
+      #   Reference: https://developers.cloudflare.com/r2/api/s3/tokens/
       - name: Deploy to preview R2 bucket
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

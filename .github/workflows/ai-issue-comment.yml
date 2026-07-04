@@ -348,6 +348,17 @@ jobs:
               "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}"
           fi
 
+          CUSTOM_DOMAIN=$(curl -sf \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom" | \
+            jq -r --arg d "pr-${PR_NUMBER}.staging.jamesmiller.blog" \
+            '.result[] | select(.domain == $d) | .domain // empty' 2>/dev/null || true)
+          if [[ -n "$CUSTOM_DOMAIN" ]] && ! terraform state list 2>/dev/null | grep -q "^cloudflare_r2_custom_domain.preview$"; then
+            tf_import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_r2_custom_domain.preview \
+              "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/pr-${PR_NUMBER}.staging.jamesmiller.blog"
+          fi
+
           terraform apply -auto-approve \
             -var="pr_number=${PR_NUMBER}"
 

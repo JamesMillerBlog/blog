@@ -305,6 +305,8 @@ jobs:
           TF_VAR_basic_auth_password: ${{ secrets.BASIC_AUTH_PASSWORD }}
         working-directory: infrastructure/stacks/site/ephemeral
         run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo 'FATAL: PR_NUMBER is not numeric' >&2; exit 1; }
+
           terraform init \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
             -backend-config="key=ephemeral/pr-${PR_NUMBER}/terraform.tfstate" \

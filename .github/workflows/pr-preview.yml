@@ -15,7 +15,7 @@ jobs:
     environment: staging
 
     concurrency:
-      group: preview-pr-${{ env.PR_NUMBER }}
+      group: preview-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: true
 
     permissions:
@@ -132,17 +132,6 @@ jobs:
           NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
         run: cd web && pnpm build
 
-      # SECURITY: R2 credentials use long-lived static keys with full
-      # bucket read/write/delete across all R2 buckets. A leaked key
-      # from workflow logs or artifacts compromises ALL R2 data.
-      #
-      # REQUIRED: scope to per-bucket write-only API tokens.
-      # 1. Cloudflare Dashboard > R2 > Manage R2 API Tokens
-      # 2. Create API Token with Object Read & Write
-      # 3. Set permission scope to jamesmiller-blog-pr-* prefix only
-      # 4. Update secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY
-      # 5. Delete old unscoped token from Cloudflare
-      # Ref: https://developers.cloudflare.com/r2/api/s3/tokens/
       - name: Deploy to preview R2 bucket
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

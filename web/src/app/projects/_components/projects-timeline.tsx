@@ -61,8 +61,8 @@ export const ProjectsTimeline = ({
             onClick={() => setSelectedCategory(category)}
             className={`px-4 py-1.5 font-headline transition-all duration-300 cursor-pointer ${
               selectedCategory === category
-                ? 'text-on-surface font-extrabold text-base'
-                : 'text-on-surface font-semibold text-sm opacity-50 hover:opacity-70'
+                ? 'bg-secondary text-on-secondary font-extrabold text-base rounded-full px-3'
+                : 'text-on-surface font-semibold text-sm opacity-70 hover:opacity-100'
             } ${flashCategory === category ? 'scale-110' : ''}`}
           >
             {category}

@@ -286,7 +286,7 @@ jobs:
             NEXT_ITER=$(( ITER_COUNT + 1 ))
             gh workflow run ai-e2e-fix.yml \
               --repo "${REPO}" \
-              --ref main \
+              --ref "${BRANCH}" \
               --field pr_number="${PR_NUMBER}" \
               --field branch="${BRANCH}" \
               --field fix_iter="${NEXT_ITER}" \

@@ -206,6 +206,26 @@ jobs:
             -backend-config="bucket=${TF_STATE_BUCKET}" \
             -backend-config="key=ephemeral/pr-${PR_NUMBER}/terraform.tfstate" \
             -backend-config="region=eu-west-2"
+
+          terraform import -var="pr_number=${PR_NUMBER}" \
+            cloudflare_r2_bucket.preview \
+            "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}" 2>/dev/null || true
+
+          terraform import -var="pr_number=${PR_NUMBER}" \
+            cloudflare_workers_script.auth \
+            "${TF_VAR_cloudflare_account_id}/blog-preview-auth-pr-${PR_NUMBER}" 2>/dev/null || true
+
+          ROUTE_ID=$(curl -sf \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/zones/${TF_VAR_cloudflare_zone_id}/workers/routes" | \
+            jq -r --arg p "pr-${PR_NUMBER}.staging.jamesmiller.blog/*" \
+            '.result[] | select(.pattern == $p) | .id // empty')
+          if [[ -n "$ROUTE_ID" ]]; then
+            terraform import -var="pr_number=${PR_NUMBER}" \
+              cloudflare_workers_route.auth \
+              "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}" 2>/dev/null || true
+          fi
+
           terraform apply -auto-approve \
             -var="pr_number=${PR_NUMBER}"
 

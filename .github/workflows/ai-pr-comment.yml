@@ -19,6 +19,8 @@ jobs:
     outputs:
       branch: ${{ steps.pr.outputs.branch }}
       pr_number: ${{ steps.pr.outputs.number }}
+      comment_id: ${{ steps.pr.outputs.comment_id }}
+      event_name: ${{ steps.pr.outputs.event_name }}
 
     permissions:
       issues: write
@@ -255,6 +257,49 @@ jobs:
             fi
           fi
 
+      - name: Resolve review thread
+        if: startsWith(env.COMMENT_BODY, '/ai ') && env.EVENT_NAME == 'pull_request_review_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only resolve if the AI actually committed a fix
+          if ! git log "origin/${BRANCH}..HEAD" --oneline 2>/dev/null | grep -q .; then
+            exit 0
+          fi
+          OWNER="${REPO%%/*}"
+          REPO_NAME="${REPO##*/}"
+          ALL_THREADS=$(gh api graphql \
+            -f query='query($owner: String!, $repo: String!, $pr: Int!) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $pr) {
+                  reviewThreads(first: 100) {
+                    nodes {
+                      id
+                      isResolved
+                      comments(first: 100) {
+                        nodes { databaseId }
+                      }
+                    }
+                  }
+                }
+              }
+            }' \
+            -f owner="$OWNER" -f repo="$REPO_NAME" -F pr="$PR_NUMBER" \
+            2>/dev/null || echo '{}')
+          THREAD_ID=$(printf '%s' "$ALL_THREADS" | \
+            jq -r --argjson cid "${INLINE_COMMENT_ID}" \
+            '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false) | select(.comments.nodes | map(.databaseId) | any(. == $cid)) | .id' \
+            2>/dev/null || true)
+          if [[ -n "$THREAD_ID" ]]; then
+            gh api graphql \
+              -f query='mutation($threadId: ID!) {
+                resolveReviewThread(input: {threadId: $threadId}) {
+                  thread { id isResolved }
+                }
+              }' \
+              -f threadId="$THREAD_ID" 2>/dev/null || true
+          fi
+
       - name: Handle /rate feedback
         if: startsWith(env.COMMENT_BODY, '/rate ')
         env:
@@ -303,7 +348,7 @@ jobs:
     environment: staging
 
     concurrency:
-      group: 'preview-pr-${{ needs.respond.outputs.pr_number }}'
+      group: "preview-pr-${{ needs.respond.outputs.pr_number }}"
       cancel-in-progress: true
 
     permissions:
@@ -360,7 +405,7 @@ jobs:
           tf_import() {
             local out rc=0
             out=$(terraform import "$@" 2>&1) || rc=$?
-            if [[ $rc -ne 0 ]] && ! grep -qiE 'already managed|already exists|already imported' <<< "$out"; then
+            if [[ $rc -ne 0 ]] && ! grep -qiE 'already managed|already exists|already imported|not found|404' <<< "$out"; then
               echo "FATAL: terraform import failed: ${out}" >&2
               exit $rc
             fi
@@ -392,6 +437,20 @@ jobs:
             tf_import -var="pr_number=${PR_NUMBER}" \
               cloudflare_workers_route.auth \
               "${TF_VAR_cloudflare_zone_id}/${ROUTE_ID}"
+          fi
+
+          # cloudflare_r2_custom_domain does not support terraform import - manage via API
+          CUSTOM_DOMAIN_EXISTS=$(curl -sf \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom" | \
+            jq -r --arg d "pr-${PR_NUMBER}.staging.jamesmiller.blog" \
+            '.result[] | select(.domain == $d) | .domain // empty' 2>/dev/null || true)
+          if [[ -z "$CUSTOM_DOMAIN_EXISTS" ]]; then
+            curl -sf -X POST \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H 'Content-Type: application/json' \
+              -d "{\"domain\":\"pr-${PR_NUMBER}.staging.jamesmiller.blog\",\"enabled\":true,\"zone_id\":\"${TF_VAR_cloudflare_zone_id}\",\"min_tls\":\"1.2\"}" \
+              "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom" || true
           fi
 
           terraform apply -auto-approve \

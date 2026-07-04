@@ -92,7 +92,7 @@ export const SearchModal = ({
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-[100]">
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-on-background/50 backdrop-blur-sm"

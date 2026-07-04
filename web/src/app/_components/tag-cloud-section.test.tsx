@@ -101,7 +101,7 @@ describe('TagCloudSection', () => {
       />
     )
     const btn = screen.getByRole('button', { name: 'DevOps' })
-    expect(btn.className).toContain('border-on-surface')
+    expect(btn.className).toContain('bg-secondary')
   })
 
   it('calls onTagSelect when heading is clicked (random tag selection)', async () => {

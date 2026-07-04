@@ -17,7 +17,7 @@ export const NavLink = ({
       className={`px-4 py-1.5 inline-flex items-center transition-opacity duration-300 ${
         active
           ? 'ds-b3-active'
-          : 'font-headline font-bold text-sm text-on-surface opacity-50 hover:opacity-80'
+          : 'font-headline font-bold text-sm text-on-surface opacity-70 hover:opacity-90'
       }`}
     >
       {children}

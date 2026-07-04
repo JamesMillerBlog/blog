@@ -1,13 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import Image from 'next/image'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
 import type { Project } from '@/app/projects/data'
 import { ui } from '@/i18n/en'
 import { ProjectTagBadge } from './project-tag-badge'
 import { CARD_VARIANTS, CardPlaceholderContent } from './projects-card-media'
+import { YouTubePlayer } from './video-player'
 
 export const RoleCard = ({
   project,
@@ -18,61 +17,14 @@ export const RoleCard = ({
   i: number
   onHoverChange?: (h: boolean) => void
 }) => {
-  const [playing, setPlaying] = useState(false)
-  const [imageLoaded, setImageLoaded] = useState(false)
-  const thumbUrl =
-    project.image ??
-    (project.youtubeId ? `https://img.youtube.com/vi/${project.youtubeId}/maxresdefault.jpg` : null)
-  const [imgSrc, setImgSrc] = useState(thumbUrl)
-
   const videoSection = project.youtubeId && (
-    <div className="relative w-full aspect-video rounded-lg overflow-hidden bg-surface-container-low">
-      {playing ? (
-        <iframe
-          src={`https://www.youtube.com/embed/${project.youtubeId}?autoplay=1`}
-          title={project.title}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-          className="absolute inset-0 w-full h-full border-0"
-        />
-      ) : (
-        <>
-          {!imageLoaded && <div className="absolute inset-0 bg-surface-container animate-pulse" />}
-          {imgSrc && (
-            <Image
-              src={imgSrc}
-              alt={project.title}
-              onLoad={() => setImageLoaded(true)}
-              onError={() => {
-                setImgSrc(`https://img.youtube.com/vi/${project.youtubeId}/hqdefault.jpg`)
-                setImageLoaded(true)
-              }}
-              fill
-              sizes="(max-width: 768px) 100vw, 50vw"
-              className={`object-cover transition-all duration-500 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
-            />
-          )}
-          {imageLoaded && (
-            <button
-              type="button"
-              aria-label={`Play video: ${project.title}`}
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setPlaying(true)
-              }}
-              className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors cursor-pointer"
-            >
-              <div className="w-14 h-14 rounded-full bg-on-surface/90 flex items-center justify-center shadow-lg">
-                <svg className="w-5 h-5 text-surface ml-1" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </div>
-            </button>
-          )}
-        </>
-      )}
-    </div>
+    <YouTubePlayer
+      youtubeId={project.youtubeId}
+      title={project.title}
+      imgSrc={project.image}
+      sizes="(max-width: 768px) 100vw, 50vw"
+      playButtonSize="sm"
+    />
   )
 
   return (

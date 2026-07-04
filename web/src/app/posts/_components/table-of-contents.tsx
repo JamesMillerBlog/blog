@@ -69,7 +69,7 @@ export const TableOfContents = (): React.JSX.Element | null => {
 
   return (
     <nav className="sticky top-28 font-headline text-sm">
-      <p className="mb-4 text-xs font-bold uppercase tracking-widest text-on-surface-variant/60">
+      <p className="mb-4 text-xs font-bold uppercase tracking-widest text-on-surface-variant">
         On this page
       </p>
       <ul className="space-y-0.5">
@@ -82,7 +82,7 @@ export const TableOfContents = (): React.JSX.Element | null => {
               } ${
                 activeId === h.id
                   ? 'border-l-2 border-on-surface pl-2 font-extrabold text-on-surface'
-                  : 'text-on-surface-variant/60 hover:text-on-surface-variant'
+                  : 'text-on-surface-variant hover:text-on-surface-variant'
               }`}
             >
               {h.text}
@@ -108,7 +108,7 @@ export const InlineTableOfContents = (): React.JSX.Element | null => {
         aria-expanded={open}
         className="flex w-full cursor-pointer items-center justify-between px-5 py-4 text-sm font-bold text-on-surface"
       >
-        <span className="text-xs uppercase tracking-widest text-on-surface-variant/60">
+        <span className="text-xs uppercase tracking-widest text-on-surface-variant">
           On this page
         </span>
         <svg

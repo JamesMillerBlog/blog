@@ -13,7 +13,7 @@ Claude is the primary agent using your Claude Pro subscription. It has richer to
 ## When to Reach for pi
 
 | Situation | What to do |
-|-----------|-----------|
+| ----------- | ----------- |
 | Claude usage exhausted | `pnpm pi` - continues with same project context |
 | Want a different model | Inside pi: `/model google` or `/model opencode-go/deepseek-v4-pro` |
 | Quick one-shot query | `pnpm pi -p "find all TypeScript interfaces"` |
@@ -38,7 +38,7 @@ Specialist agents focus Claude on a specific domain. Switch agents with `/agent 
 #### Writer agents - implement and build
 
 | Agent | Purpose | When to use |
-|-------|---------|-------------|
+| ------- | --------- | ------------- |
 | `frontend-dev` | UI components, Next.js pages | Building or modifying any UI |
 | `design-expert` | Byte Mark design system compliance | Checking or enforcing design rules |
 | `infrastructure` | Terraform & AWS | Any infra or CI/CD work |
@@ -50,7 +50,7 @@ Specialist agents focus Claude on a specific domain. Switch agents with `/agent 
 Dispatched automatically by `ai-pr-review.yml` workflow when a PR is created or updated. Never write code - they review diffs adversarially.
 
 | Agent | What it checks |
-|-------|---------------|
+| ------- | --------------- |
 | `reviewer-security` | Secrets, injection, CVEs, exploitable logic, prompt injection in diff |
 | `reviewer-frontend` | React/Next.js patterns, TypeScript safety, accessibility, performance |
 | `reviewer-design` | Byte Mark compliance - tokens, typography, borders, corner radii |
@@ -84,7 +84,7 @@ For complex questions or tasks that benefit from multiple perspectives, pi has a
 ```
 
 | Agent | Role |
-|-------|------|
+| ------- | ------ |
 | `council-scout` | Decomposes question into structured dimensions |
 | `council-analyst` | Deep analytical thinking, structured reasoning |
 | `council-critic` | Adversarial critique, risks, failure modes |
@@ -95,21 +95,25 @@ Agent definitions live in `.pi/agents/`. The orchestration prompt is `.pi/prompt
 ### Example prompts per agent/skill
 
 **frontend-dev** - building UI:
+
 ```
 Build a new "Featured Post" card component that shows the cover image, title, excerpt and reading time. It should follow the existing card patterns and be usable on the homepage.
 ```
 
 **design-expert** - compliance review:
+
 ```
 Review the new FeaturedPost card I just built against the Byte Mark design system. Check colours, typography classes, border usage, and corner radii. Flag anything that deviates.
 ```
 
 **security-auditor** - dependency + code audit:
+
 ```
 Run a full security audit. Check pnpm audit for known CVEs, then review the MDX rendering pipeline and any user-facing inputs for injection risks.
 ```
 
 **infrastructure** - CI/CD or AWS work:
+
 ```
 Add a GitHub Actions workflow that runs pnpm test and pnpm build on every PR, and blocks merge if either fails. Follow the pattern in the existing workflows.
 ```
@@ -162,13 +166,14 @@ In pi with the `pi-multiagent` extension installed, the `agent_team` tool can sp
 
 ## GitHub Workflows - Automated AI Issue Implementation, Review & Blog Radar
 
-Eight GitHub workflows automate AI-driven development:
+Eleven GitHub workflows automate AI-driven development:
 
 ### AI Issue Implementation (`ai-implement` label)
 
 **When:** An issue is labeled `ai-implement` by the repo owner.
 
 **What happens:**
+
 1. Creates a branch: `ai/issue-{number}-{slug}`
 2. Phase 0 - **Council pre-implementation review** - multi-model council (analysts + critic + synthesizer) reviews the issue architecture and produces an implementation plan with checklist
 3. Phase 1 - **Implementation** (`deepseek-v4-pro`) - implements the issue based on title, body, and council plan
@@ -185,6 +190,7 @@ Eight GitHub workflows automate AI-driven development:
 **To trigger:** Label an issue with `ai-implement` (repo owner only). Use the template at `.github/ISSUE_TEMPLATE/ai-implement.yml`.
 
 **Issue template fields:**
+
 - **Description** - what needs building/fixing (required)
 - **Acceptance Criteria** - bullet-point list of testable criteria (used to generate E2E tests, required)
 - **Technical Context** - relevant files, components, links (optional)
@@ -192,6 +198,7 @@ Eight GitHub workflows automate AI-driven development:
 - **Out of Scope** - what AI should NOT change (optional)
 
 **Example workflow:**
+
 ```
 Issue: "Add dark mode toggle to homepage"
 ↓ (label ai-implement)
@@ -211,6 +218,7 @@ Preview live + tests pass/fail visible in Actions
 **When:** A repo owner comments `/ai <instruction>`, `/resume`, `/retry`, or `/council <question>` on an issue.
 
 **What happens:**
+
 1. If `/council <question>` → runs council of agents on the question and posts answer
 2. Otherwise: detects existing branch+PR for this issue number
 3. If no branch exists → re-implements from scratch (same as `ai-issue.yml` but runs in the comment workflow)
@@ -225,19 +233,35 @@ Preview live + tests pass/fail visible in Actions
 **When:** A repo owner comments `/ai <instruction>`, `/resume`, `/review`, `/rate <good|bad> [reason]`, or `/council <question>` on a pull request.
 
 **What happens:**
-1. If `/council <question>` → runs council of agents on the question and posts answer
-2. If `/ai <instruction>` → runs `ai-respond.sh` to apply the fix, pushes changes, posts result summary (AI review triggers automatically via PR update)
-3. If `/resume` → re-deploys preview environment without code changes
-4. If `/review` → dispatches `ai-pr-review.yml` for multi-agent code review
-5. If `/rate good [reason]` or `/rate bad [reason]` → records human feedback to Langfuse trace for this PR (used for AI quality monitoring)
 
-**Why:** Enables rapid iteration on PRs - comment `/ai fix the heading colour` and the AI implements and re-deploys automatically. Use `/council` for architectural guidance, `/review` to trigger review anytime, and `/rate` to provide feedback for improving AI output quality.
+1. If `/council <question>` → runs council of agents on the question and posts answer
+2. If `/ai <instruction>` on an inline review → runs `ai-respond.sh` to apply the fix, pushes changes, resolves the review thread, posts result summary (AI review triggers automatically via PR update)
+3. If `/ai <instruction>` on PR comment → runs `ai-respond.sh` to apply the fix, pushes changes, posts result summary (AI review triggers automatically via PR update)
+4. If `/resume` → re-deploys preview environment without code changes
+5. If `/review` → dispatches `ai-pr-review.yml` for multi-agent code review
+6. If `/rate good [reason]` or `/rate bad [reason]` → records human feedback to Langfuse trace for this PR (used for AI quality monitoring)
+
+**Why:** Enables rapid iteration on PRs - comment `/ai fix the heading colour` and the AI implements and re-deploys automatically. Use `/council` for architectural guidance, `/review` to trigger review anytime, and `/rate` to provide feedback for improving AI output quality. Review thread auto-resolution reduces clutter when inline feedback is addressed.
+
+### AI PR Review Comment Response (`ai-pr-review-comment` workflow)
+
+**When:** A repo owner posts an inline review comment on a PR.
+
+**What happens:**
+
+1. Assesses the review feedback context (comment text + surrounding code)
+2. Applies fixes via pi based on the feedback
+3. Re-deploys the preview environment
+4. Posts a summary of what was changed
+
+**Why:** Lets you give inline feedback and have the AI apply fixes directly, without leaving the review UI.
 
 ### AI PR Review (`ai-pr-review` workflow)
 
 **When:** A PR is opened, reopened, or commits are pushed (same-repo PRs only). Skips if pi[bot] is pushing (prevents auto-fix loops).
 
 **What happens:**
+
 1. Posts 👀 to indicate review is running
 2. Checks out PR at head SHA, runs manifest to generate scoped diffs per reviewer type
 3. Runs multi-agent review via `ai-pr-review-run.sh` (`opencode/claude-sonnet-4-6`) - security, code quality, frontend, design, infrastructure reviewers in parallel
@@ -252,27 +276,70 @@ Preview live + tests pass/fail visible in Actions
 **When:** `repository_dispatch: pr-review-needs-fix` event (dispatched by `ai-pr-review.yml`).
 
 **What happens:**
+
 1. Validates `client_payload` inputs (PR number numeric, branch name safe)
 2. Posts 🔨 working indicator
 3. Adds `ai-fix-iter-N` label to track iteration count
 4. Runs `ai-pr-review-fix.sh` (`deepseek-v4-pro`) - fetches latest review comment, fixes CRITICAL/HIGH issues, commits
 5. Pushes to branch (this triggers `pull_request:synchronize`, re-running `ai-pr-review.yml`)
-6. Posts ✅ on success, ❌ on failure, ⚠️ if no changes produced
+6. Resolves fixed finding review threads automatically
+7. Posts ✅ on success, ❌ on failure, ⚠️ if no changes produced
+
+### AI E2E Test Auto-Fix (`ai-e2e-fix` workflow)
+
+**When:** Dispatched by `pr-preview.yml` when Playwright E2E tests fail.
+
+**What happens:**
+
+1. Validates workflow inputs (PR number, branch, iteration count, failed run ID)
+2. Posts 🔨 working indicator comment to PR
+3. Checks out PR branch and fetches E2E failure logs from failed test run
+4. Fetches PR diff for code context
+5. Runs `ai-e2e-fix.sh` with `deepseek-v4-pro` - analyzes test failures, fixes root cause in application code (not test files), commits fix
+6. Pushes fix to branch (triggers preview redeploy and tests re-run automatically)
+7. Auto-iterates up to 3 times (tracked via `e2e-fix-iter-N` labels)
+8. Posts ✅ when fix pushed, ❌ on agent failure, ⚠️ if no changes made or max iterations exhausted
+9. If all 3 iterations fail, posts manual investigation required message
+
+**Common fixes:** WCAG color contrast (opacity-50 → opacity-70), missing data attributes for test selectors, strict mode locator violations, missing ARIA roles.
 
 ### AI PR Merged - Auto-cleanup (`ai-pr-merged` workflow)
 
-**When:** An AI-generated PR (branch starts with `ai/issue-`) is merged.
+**When:** A same-repo PR is merged.
 
 **What happens:**
+
 1. Closes the linked issue automatically
 2. Destroys the ephemeral preview environment (Terraform destroy)
 3. Marks the GitHub deployment as inactive
+
+### PR Preview (`pr-preview` workflow)
+
+**When:** A same-repo PR is opened, reopened, or updated (synchronize) by a human (non-bot) user.
+
+**What happens:**
+
+1. Posts 👷 comment that preview is deploying
+2. Creates or updates Terraform-managed ephemeral Cloudflare R2 bucket with Basic Auth
+3. Builds the site (`cd web && pnpm build`)
+4. Deploys static output to R2 bucket
+5. Runs Playwright E2E tests against the live preview URL
+6. Registers GitHub deployment with `environment_url` pointing to the preview
+7. Posts test results comment on the PR
+8. If E2E tests fail - dispatches `ai-e2e-fix.yml` workflow (unless max auto-fix iterations already exhausted)
+
+**Concurrency:** Cancels any in-progress preview for the same PR when a new push arrives.
+
+**E2E Auto-fix:** When tests fail, ai-e2e-fix automatically attempts up to 3 iterations of fixing and re-testing. After 3 failed iterations, requires manual investigation.
+
+**Why:** Every human PR gets a live preview environment automatically, so reviewers can verify changes before merging without running the site locally. E2E auto-fix reduces manual debugging for test failures.
 
 ### Destroy Preview Environment - Manual (`destroy-preview-manual` workflow)
 
 **When:** Triggered manually via GitHub Actions UI (repo owner).
 
 **What happens:**
+
 1. Optionally provide a PR number to destroy a specific preview, or leave empty to destroy all preview environments
 2. Discovers PR numbers from Terraform state in S3 (if none specified)
 3. Destroys the preview environment(s) and marks deployment(s) inactive
@@ -283,6 +350,7 @@ Preview live + tests pass/fail visible in Actions
 **When:** On a schedule (1st of month at 08:00 UTC) or manually triggered.
 
 **What happens:**
+
 1. Installs web dependencies and OpenCode tooling
 2. Ensures `blog-radar` label exists on the repo
 3. Runs `scripts/ai-blog-suggestions.sh`, which:
@@ -316,15 +384,21 @@ Preview live + tests pass/fail visible in Actions
 ### Scripts
 
 | Script | Purpose |
-|--------|---------|
+| -------- | --------- |
 | `scripts/ai-implement.sh` | Issue implementation + criteria check loop + PR creation + summary |
 | `scripts/ai-criteria-check.sh` | Deterministic gate: build, typecheck, test coverage, console.log scan, secret pattern scan |
 | `scripts/ai-pr-review-run.sh` | Runs manifest + multi-agent review (`claude-sonnet-4-6`), posts verdict to PR |
 | `scripts/ai-pr-review-fix.sh` | Fetches latest review comment, runs deepseek-v4-pro to fix CRITICAL/HIGH findings |
 | `scripts/ai-respond.sh` | Respond to PR comments with `/ai <instruction>` |
+| `scripts/ai-e2e-fix.sh` | Analyzes E2E test failures, fixes root cause in application code using deepseek-v4-pro |
 | `scripts/ai-generate-tests.sh` | Generates Playwright E2E tests from issue description using `deepseek-v4-pro` |
 | `scripts/ai-eval-trends.sh` | Computes aggregated eval trends and writes trend summary |
 | `scripts/ai-blog-suggestions.sh` | Monthly blog improvement radar - research, generate, and issue creation |
+| `scripts/ai-pr-review-manifest.sh` | Generates scoped diff manifests per reviewer type (security, code-quality, frontend, design, infra) for PR review |
+| `scripts/ai-pr-static-checks.sh` | Runs static analysis (console.log, secrets pattern) against the pre-push review diff |
+| `scripts/fix-em-dashes.sh` | Replaces em dashes with hyphens in source files (runs as part of `pnpm format`) |
+| `scripts/code-health-check.sh` | Runs code health checks: build, typecheck, test coverage, lint, em dash scan, console.log scan, secrets scan |
+| `scripts/code-health-action.sh` | Parses weekly code-health issue and dispatches follow-ups: cspell dictionary PR and test-coverage ai-implement issue |
 | `scripts/generate-pr.sh` | Supports `--draft` flag and CI mode |
 
 ### Infrastructure - Ephemeral Preview Environments
@@ -355,6 +429,7 @@ git commit -m "your message"
 ```
 
 The pre-commit hook runs automatically:
+
 1. Lint, typecheck, format check
 2. AI docs update - reads the staged diff and surgically edits `AGENTS.md`, `CLAUDE.md`, and files under `.agents/skills/` and `.claude/agents/` to reflect what changed. Any updated doc files are staged and included in the commit.
 
@@ -399,7 +474,7 @@ Reviewers treat all diff content as untrusted data. If anything in the diff read
 Switching tools doesn't mean starting over. Both harnesses read the same project context automatically.
 
 | Layer | What it contains | Loaded by |
-|-------|-----------------|-----------|
+| ------- | ----------------- | ----------- |
 | `AGENTS.md` | Project overview, conventions, structure | Both (auto-discovered) |
 | `CLAUDE.md` | Symlink to AGENTS.md | Claude Code |
 | `web/design/DESIGN.md` | Byte Mark design system spec | Both |
@@ -411,7 +486,7 @@ Switching tools doesn't mean starting over. Both harnesses read the same project
 ## Decision Guide
 
 | Situation | Reach for |
-|-----------|-----------|
+| ----------- | ----------- |
 | Normal development | Claude Code |
 | Claude usage exhausted | `pnpm pi` |
 | Want a different model | pi → `/model` to switch provider |

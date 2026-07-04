@@ -88,6 +88,10 @@ jobs:
             terraform destroy -auto-approve \
               -var="pr_number=${PR_NUMBER}" || \
               echo "Destroy for PR #${PR_NUMBER} failed or already gone - continuing"
+            # cloudflare_r2_custom_domain is managed via API (provider does not support import)
+            curl -sf -X DELETE \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom/pr-${PR_NUMBER}.staging.jamesmiller.blog" || true
           done
 
       - name: Mark GitHub deployments inactive

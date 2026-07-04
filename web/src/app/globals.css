@@ -87,7 +87,7 @@
   --font-family-body: 'Newsreader', serif;
   --font-family-label: 'Plus Jakarta Sans', sans-serif;
 
-  /* Border Radius (per design system — only these five are valid) */
+  /* Border Radius (per design system - only these five are valid) */
   --radius-xs: initial;
   --radius-sm: 0.5rem;
   --radius-md: initial;
@@ -98,7 +98,7 @@
   --radius-3xl: initial;
   --radius-full: 9999px;
 
-  /* Opacity (canonical set — only these values generate opacity-* utilities) */
+  /* Opacity (canonical set - only these values generate opacity-* utilities) */
   --opacity-5: initial;
   --opacity-15: initial;
   --opacity-35: initial;
@@ -255,7 +255,7 @@ body {
     @apply px-2 py-0.5 rounded-full text-xs font-headline font-bold bg-surface-container text-on-surface-variant;
   }
 
-  /* B3 chrome pattern — weight+size shift, no colour change */
+  /* B3 chrome pattern - weight+size shift, no colour change */
   .ds-b3-active {
     @apply font-headline font-extrabold text-base text-on-surface;
   }

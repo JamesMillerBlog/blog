@@ -29,14 +29,7 @@ resource "cloudflare_r2_bucket" "preview" {
   location   = "weur"
 }
 
-resource "cloudflare_r2_custom_domain" "preview" {
-  account_id  = var.cloudflare_account_id
-  bucket_name = cloudflare_r2_bucket.preview.name
-  domain      = local.domain
-  zone_id     = var.cloudflare_zone_id
-  enabled     = true
-  min_tls     = "1.2"
-}
+# cloudflare_r2_custom_domain is managed via API in CI (provider v5 does not support import)
 
 # Reuse staging's auth.js — same Basic Auth + URL rewrite logic, no duplication
 resource "cloudflare_workers_script" "auth" {

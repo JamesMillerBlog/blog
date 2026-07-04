@@ -7,7 +7,7 @@ test.describe('Navigation', () => {
 
   test('logo links back to home from any page', async ({ page }) => {
     await page.goto('/projects')
-    await page.locator('img[alt="James Miller Logo"]').click()
+    await page.locator('img[alt="James Miller Logo"]').first().click()
     await expect(page).toHaveURL('/')
   })
 
@@ -28,12 +28,12 @@ test.describe('Navigation', () => {
 
   test('Posts nav link is active on home page', async ({ page }) => {
     const postsLink = page.locator('nav a', { hasText: 'Posts' })
-    await expect(postsLink).toHaveClass(/bg-secondary-container/)
+    await expect(postsLink).toHaveClass(/ds-b3-active/)
   })
 
   test('Projects nav link navigates correctly', async ({ page }) => {
     await page.locator('nav a', { hasText: 'Projects' }).click()
-    await expect(page).toHaveURL('/projects')
+    await expect(page).toHaveURL(/\/projects\/?$/)
   })
 
   test('search opens with Cmd+K', async ({ page }) => {

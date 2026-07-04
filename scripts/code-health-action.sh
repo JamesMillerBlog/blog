@@ -87,7 +87,7 @@ blocks = re.findall(
 if not blocks:
     sys.exit(0)
 last = blocks[-1]
-SKIP_PREFIXES = ('src/__mocks__/', 'src/types/')
+SKIP_PREFIXES = ('src/__mocks__/', 'src/types/', 'src/stories/')
 SKIP_NAMES = ('index.ts',)
 for line in last.splitlines():
     m = re.match(r'\s*(src/\S+)\s+\((\d+)\s+lines\)', line)

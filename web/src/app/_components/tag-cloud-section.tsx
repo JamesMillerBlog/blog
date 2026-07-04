@@ -103,13 +103,14 @@ export const TagCloudSection = ({ tags, selectedTag, onTagSelect }: Props): Reac
           return (
             <button
               key={tag}
+              data-tag={tag}
               ref={(el) => {
                 tagRefs.current[tag] = el
               }}
               onClick={() => onTagSelect(isSelected && tag !== 'Everything' ? 'Everything' : tag)}
               className={`px-4 py-1.5 rounded-full font-headline text-sm transition-colors duration-150 cursor-pointer focus:outline-none border ${
                 isSelected
-                  ? 'border-on-surface font-extrabold text-on-surface'
+                  ? 'bg-secondary border-secondary text-on-secondary font-extrabold'
                   : 'border-outline-variant/40 font-medium text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
               }`}
             >

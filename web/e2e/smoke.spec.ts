@@ -7,7 +7,7 @@ test.describe('Smoke tests', () => {
   })
 
   test('logo and navigation render', async ({ page }) => {
-    const logo = page.locator('img[alt="James Miller Logo"]')
+    const logo = page.locator('img[alt="James Miller Logo"]').first()
     await expect(logo).toBeVisible({ timeout: 15000 })
 
     const postsLink = page.locator('nav >> text=Posts')

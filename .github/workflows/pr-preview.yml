@@ -208,6 +208,7 @@ jobs:
     if: needs.deploy.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: staging
 
     permissions:
       pull-requests: write

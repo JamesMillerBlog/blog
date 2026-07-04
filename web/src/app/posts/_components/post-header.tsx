@@ -32,7 +32,7 @@ export const PostHeader = ({
         <Avatar name={author.name} picture={author.picture} />
         <div className="w-px h-8 bg-outline-variant/30 hidden sm:block"></div>
         <div className="text-sm font-headline font-semibold text-on-surface-variant flex items-center gap-2">
-          <span className="opacity-70">{ui.posts.published}</span>
+          <span>{ui.posts.published}</span>
           <span className="text-primary">
             <DateFormatter dateString={date} />
           </span>

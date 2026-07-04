@@ -358,7 +358,8 @@ jobs:
 
           terraform import -var="pr_number=${PR_NUMBER}" \
             cloudflare_r2_bucket.preview \
-            "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}"
+            "${TF_VAR_cloudflare_account_id}/jamesmiller-blog-pr-${PR_NUMBER}/weur"
+
           tf_rc=$?
           if [[ $tf_rc -ne 0 && $tf_rc -ne 1 ]]; then
             echo 'FATAL: terraform import failed' >&2

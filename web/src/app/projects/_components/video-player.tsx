@@ -82,7 +82,7 @@ const ThumbnailOverlay = ({
             e.stopPropagation()
             onPlay()
           }}
-          className="absolute inset-0 cursor-pointer"
+          className="absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         >
           <PlayButton size={playButtonSize} />
         </button>

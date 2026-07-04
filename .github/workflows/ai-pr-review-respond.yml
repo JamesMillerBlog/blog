@@ -200,7 +200,7 @@ jobs:
           fi
 
       - name: Update finding comment status
-        if: always() && steps.push.outputs.pushed != 'true'
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
@@ -225,4 +225,50 @@ jobs:
               --method POST \
               --field body="$MSG" \
               2>/dev/null || true
+          done
+
+      - name: Resolve fixed finding threads
+        if: always() && steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          OWNER="${REPO%%/*}"
+          REPO_NAME="${REPO##*/}"
+          FINDING_IDS=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/comments" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | test("[*][*](CRITICAL|HIGH) finding")) | .id]' \
+            2>/dev/null || echo '[]')
+          ALL_THREADS=$(gh api graphql \
+            -f query='query($owner: String!, $repo: String!, $pr: Int!) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $pr) {
+                  reviewThreads(first: 100) {
+                    nodes {
+                      id
+                      isResolved
+                      comments(first: 100) {
+                        nodes { databaseId }
+                      }
+                    }
+                  }
+                }
+              }
+            }' \
+            -f owner="$OWNER" -f repo="$REPO_NAME" -F pr="$PR_NUMBER" \
+            2>/dev/null || echo '{}')
+          printf '%s' "$FINDING_IDS" | jq -r '.[]' 2>/dev/null | while read -r CID; do
+            THREAD_ID=$(printf '%s' "$ALL_THREADS" | \
+              jq -r --argjson cid "$CID" \
+              '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false) | select(.comments.nodes | map(.databaseId) | any(. == $cid)) | .id' \
+              2>/dev/null || true)
+            if [[ -n "$THREAD_ID" ]]; then
+              gh api graphql \
+                -f query='mutation($threadId: ID!) {
+                  resolveReviewThread(input: {threadId: $threadId}) {
+                    thread { id isResolved }
+                  }
+                }' \
+                -f threadId="$THREAD_ID" 2>/dev/null || true
+            fi
           done

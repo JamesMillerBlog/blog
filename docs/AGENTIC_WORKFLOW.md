@@ -166,7 +166,7 @@ In pi with the `pi-multiagent` extension installed, the `agent_team` tool can sp
 
 ## GitHub Workflows - Automated AI Issue Implementation, Review & Blog Radar
 
-Ten GitHub workflows automate AI-driven development:
+Eleven GitHub workflows automate AI-driven development:
 
 ### AI Issue Implementation (`ai-implement` label)
 
@@ -235,12 +235,13 @@ Preview live + tests pass/fail visible in Actions
 **What happens:**
 
 1. If `/council <question>` → runs council of agents on the question and posts answer
-2. If `/ai <instruction>` → runs `ai-respond.sh` to apply the fix, pushes changes, posts result summary (AI review triggers automatically via PR update)
-3. If `/resume` → re-deploys preview environment without code changes
-4. If `/review` → dispatches `ai-pr-review.yml` for multi-agent code review
-5. If `/rate good [reason]` or `/rate bad [reason]` → records human feedback to Langfuse trace for this PR (used for AI quality monitoring)
+2. If `/ai <instruction>` on an inline review → runs `ai-respond.sh` to apply the fix, pushes changes, resolves the review thread, posts result summary (AI review triggers automatically via PR update)
+3. If `/ai <instruction>` on PR comment → runs `ai-respond.sh` to apply the fix, pushes changes, posts result summary (AI review triggers automatically via PR update)
+4. If `/resume` → re-deploys preview environment without code changes
+5. If `/review` → dispatches `ai-pr-review.yml` for multi-agent code review
+6. If `/rate good [reason]` or `/rate bad [reason]` → records human feedback to Langfuse trace for this PR (used for AI quality monitoring)
 
-**Why:** Enables rapid iteration on PRs - comment `/ai fix the heading colour` and the AI implements and re-deploys automatically. Use `/council` for architectural guidance, `/review` to trigger review anytime, and `/rate` to provide feedback for improving AI output quality.
+**Why:** Enables rapid iteration on PRs - comment `/ai fix the heading colour` and the AI implements and re-deploys automatically. Use `/council` for architectural guidance, `/review` to trigger review anytime, and `/rate` to provide feedback for improving AI output quality. Review thread auto-resolution reduces clutter when inline feedback is addressed.
 
 ### AI PR Review Comment Response (`ai-pr-review-comment` workflow)
 
@@ -281,7 +282,26 @@ Preview live + tests pass/fail visible in Actions
 3. Adds `ai-fix-iter-N` label to track iteration count
 4. Runs `ai-pr-review-fix.sh` (`deepseek-v4-pro`) - fetches latest review comment, fixes CRITICAL/HIGH issues, commits
 5. Pushes to branch (this triggers `pull_request:synchronize`, re-running `ai-pr-review.yml`)
-6. Posts ✅ on success, ❌ on failure, ⚠️ if no changes produced
+6. Resolves fixed finding review threads automatically
+7. Posts ✅ on success, ❌ on failure, ⚠️ if no changes produced
+
+### AI E2E Test Auto-Fix (`ai-e2e-fix` workflow)
+
+**When:** Dispatched by `pr-preview.yml` when Playwright E2E tests fail.
+
+**What happens:**
+
+1. Validates workflow inputs (PR number, branch, iteration count, failed run ID)
+2. Posts 🔨 working indicator comment to PR
+3. Checks out PR branch and fetches E2E failure logs from failed test run
+4. Fetches PR diff for code context
+5. Runs `ai-e2e-fix.sh` with `deepseek-v4-pro` - analyzes test failures, fixes root cause in application code (not test files), commits fix
+6. Pushes fix to branch (triggers preview redeploy and tests re-run automatically)
+7. Auto-iterates up to 3 times (tracked via `e2e-fix-iter-N` labels)
+8. Posts ✅ when fix pushed, ❌ on agent failure, ⚠️ if no changes made or max iterations exhausted
+9. If all 3 iterations fail, posts manual investigation required message
+
+**Common fixes:** WCAG color contrast (opacity-50 → opacity-70), missing data attributes for test selectors, strict mode locator violations, missing ARIA roles.
 
 ### AI PR Merged - Auto-cleanup (`ai-pr-merged` workflow)
 
@@ -305,11 +325,14 @@ Preview live + tests pass/fail visible in Actions
 4. Deploys static output to R2 bucket
 5. Runs Playwright E2E tests against the live preview URL
 6. Registers GitHub deployment with `environment_url` pointing to the preview
-7. Posts ready/failed comment on the PR
+7. Posts test results comment on the PR
+8. If E2E tests fail - dispatches `ai-e2e-fix.yml` workflow (unless max auto-fix iterations already exhausted)
 
 **Concurrency:** Cancels any in-progress preview for the same PR when a new push arrives.
 
-**Why:** Every human PR gets a live preview environment automatically, so reviewers can verify changes before merging without running the site locally.
+**E2E Auto-fix:** When tests fail, ai-e2e-fix automatically attempts up to 3 iterations of fixing and re-testing. After 3 failed iterations, requires manual investigation.
+
+**Why:** Every human PR gets a live preview environment automatically, so reviewers can verify changes before merging without running the site locally. E2E auto-fix reduces manual debugging for test failures.
 
 ### Destroy Preview Environment - Manual (`destroy-preview-manual` workflow)
 
@@ -367,6 +390,7 @@ Preview live + tests pass/fail visible in Actions
 | `scripts/ai-pr-review-run.sh` | Runs manifest + multi-agent review (`claude-sonnet-4-6`), posts verdict to PR |
 | `scripts/ai-pr-review-fix.sh` | Fetches latest review comment, runs deepseek-v4-pro to fix CRITICAL/HIGH findings |
 | `scripts/ai-respond.sh` | Respond to PR comments with `/ai <instruction>` |
+| `scripts/ai-e2e-fix.sh` | Analyzes E2E test failures, fixes root cause in application code using deepseek-v4-pro |
 | `scripts/ai-generate-tests.sh` | Generates Playwright E2E tests from issue description using `deepseek-v4-pro` |
 | `scripts/ai-eval-trends.sh` | Computes aggregated eval trends and writes trend summary |
 | `scripts/ai-blog-suggestions.sh` | Monthly blog improvement radar - research, generate, and issue creation |

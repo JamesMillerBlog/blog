@@ -166,8 +166,33 @@ jobs:
             echo 'pushed=false' >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Dispatch full re-review
+      - name: Run delta review
         if: steps.push.outputs.pushed == 'true'
+        id: delta
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
+          BRANCH: ${{ steps.validate.outputs.branch }}
+          FIX_ITER: ${{ steps.validate.outputs.fix_iter }}
+          PRIOR_CONTEXT: ${{ steps.validate.outputs.prior_context }}
+          REPO: ${{ github.repository }}
+        run: bash scripts/ai-pr-delta-review.sh
+
+      - name: Gate full re-review on delta success
+        if: steps.push.outputs.pushed == 'true'
+        id: delta_check
+        run: |
+          if [[ -f /tmp/unresolved-findings.json ]]; then
+            echo "delta_resolved=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "delta_resolved=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dispatch full re-review
+        if: >-
+          steps.push.outputs.pushed == 'true' &&
+          steps.delta_check.outputs.delta_resolved == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
@@ -178,18 +203,6 @@ jobs:
             --ref main \
             -f pr_number="${PR_NUMBER}" \
             -f branch="${BRANCH}"
-
-      - name: Run delta review
-        if: steps.push.outputs.pushed == 'true'
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
-          BRANCH: ${{ steps.validate.outputs.branch }}
-          FIX_ITER: ${{ steps.validate.outputs.fix_iter }}
-          PRIOR_CONTEXT: ${{ steps.validate.outputs.prior_context }}
-          REPO: ${{ github.repository }}
-        run: bash scripts/ai-pr-delta-review.sh
 
       - name: Post result
         if: always()

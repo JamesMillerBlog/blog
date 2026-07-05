@@ -81,7 +81,7 @@ Inside pi, use `/model` or Ctrl+L to switch providers at any time.
 | Doc updates                      | `opencode-go/deepseek-v4-flash`  |
 | PR generation                    | `opencode-go/deepseek-v4-flash`  |
 | Council scouts (×2)              | `opencode-go/deepseek-v4-flash`  |
-| Council analyst                  | `opencode/claude-sonnet-4-6`     |
+| Council analyst                  | `opencode-go/kimi-k2.6`          |
 | Council critic                   | `opencode/gpt-5.5`               |
 | Council synthesizer              | `opencode/gemini-3.5-flash`      |
 

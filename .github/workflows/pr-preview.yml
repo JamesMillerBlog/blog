@@ -126,6 +126,7 @@ jobs:
           _CF_RESP=$(curl -s \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             "${_CF_DOMAINS_URL}" 2>/dev/null || true)
+          echo "List domains response: ${_CF_RESP}" >&2
           _DOMAIN_ENABLED=$(printf '%s' "${_CF_RESP}" | \
             jq -r --arg d "${_CF_DOMAIN}" \
             '.result[] | select(.domain == $d) | .enabled' 2>/dev/null || echo 'missing')
@@ -145,9 +146,9 @@ jobs:
             echo "Creating custom domain: ${_CF_DOMAIN}" >&2
             _CREATE_BODY=$(jq -cn \
               --arg domain "${_CF_DOMAIN}" \
-              '{domain: $domain, enabled: true}')
+              --arg zoneId "${TF_VAR_cloudflare_zone_id}" \
+              '{domain: $domain, enabled: true, zoneId: $zoneId}')
             echo "Request body: ${_CREATE_BODY}" >&2
-            echo "Endpoint: ${_CF_DOMAINS_URL}" >&2
             _CREATE_RESP=$(curl -s -X POST \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
               -H 'Content-Type: application/json' \

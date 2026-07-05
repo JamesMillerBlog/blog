@@ -143,7 +143,7 @@ jobs:
               sleep 3
             fi
             echo "Creating custom domain: ${_CF_DOMAIN}" >&2
-            _CREATE_BODY=$(jq -n \
+            _CREATE_BODY=$(jq -cn \
               --arg domain "${_CF_DOMAIN}" \
               --arg zone_id "${TF_VAR_cloudflare_zone_id}" \
               '{domain: $domain, enabled: true, zone_id: $zone_id}')

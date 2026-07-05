@@ -139,7 +139,7 @@ while IFS= read -r f; do
     echo "ERROR: Agent modified file outside allowlist: ${f}" >&2
     exit 1
   fi
-done <<< "$ALL_CHANGES"
+done <<<"$ALL_CHANGES"
 
 # Check for changes in allowed files
 CHANGED_FILES=$(git diff --name-only -- "${ALLOWED_FILES[@]}" 2>/dev/null || true)

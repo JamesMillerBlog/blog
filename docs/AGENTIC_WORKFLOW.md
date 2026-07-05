@@ -166,7 +166,7 @@ In pi with the `pi-multiagent` extension installed, the `agent_team` tool can sp
 
 ## GitHub Workflows - Automated AI Issue Implementation, Review & Blog Radar
 
-Twelve GitHub workflows automate AI-driven development:
+Eleven GitHub workflows automate AI-driven development:
 
 ### AI Issue Implementation (`ai-implement` label)
 
@@ -175,18 +175,17 @@ Twelve GitHub workflows automate AI-driven development:
 **What happens:**
 
 1. Creates a branch: `ai/issue-{number}-{slug}`
-2. Phase 0 - **Complexity assessment** - evaluates issue complexity: checks for manual override (`council: true/false`), searches for complexity keywords (architect, security, refactor, migrate, database, etc.), and counts body words. Council runs if: override=true, or complexity keywords found, or body ≥100 words
-3. Phase 1 - **Council pre-implementation review** (if complex) - multi-model council (analysts + critic + synthesizer) reviews the issue architecture and produces an implementation plan with checklist. Skipped for simple issues
-4. Phase 2 - **Implementation** (`deepseek-v4-pro`) - implements the issue based on title, body, and council plan (if one was generated)
-5. Phase 3 - **Criteria check loop** (up to 3 iterations) - runs deterministic checks: build, TypeScript typecheck, test coverage, console.log scan, secret pattern scan. Failures trigger deepseek-v4-pro auto-fix before re-checking
-6. Phase 4 - **Push and create draft PR** - pushes branch, creates draft PR on GitHub
-7. Phase 5 - **Preview deployment** - if PR created successfully:
+2. Phase 0 - **Council pre-implementation review** - multi-model council (analysts + critic + synthesizer) reviews the issue architecture and produces an implementation plan with checklist
+3. Phase 1 - **Implementation** (`deepseek-v4-pro`) - implements the issue based on title, body, and council plan
+4. Phase 2 - **Criteria check loop** (up to 3 iterations) - runs deterministic checks: build, TypeScript typecheck, test coverage, console.log scan, secret pattern scan. Failures trigger deepseek-v4-pro auto-fix before re-checking
+5. Phase 3 - **Push and create draft PR** - pushes branch, creates draft PR on GitHub
+6. Phase 4 - **Preview deployment** - if PR created successfully:
    - Deploys site to ephemeral Cloudflare R2 bucket: `https://pr-{number}.staging.jamesmiller.blog`
    - Generates AI E2E tests from issue acceptance criteria
    - Runs Playwright tests against preview
    - Registers GitHub deployment and posts Playwright report link
-8. Phase 6 - **PR summary comment** - posts implementation log to PR
-9. Phase 7 - **AI PR review** - `ai-pr-review.yml` triggers automatically on PR creation and runs multi-agent review
+7. Phase 5 - **PR summary comment** - posts implementation log to PR
+8. Phase 6 - **AI PR review** - `ai-pr-review.yml` triggers automatically on PR creation and runs multi-agent review
 
 **To trigger:** Label an issue with `ai-implement` (repo owner only). Use the template at `.github/ISSUE_TEMPLATE/ai-implement.yml`.
 
@@ -204,13 +203,12 @@ Twelve GitHub workflows automate AI-driven development:
 Issue: "Add dark mode toggle to homepage"
 ↓ (label ai-implement)
 Branch: ai/issue-123-add-dark-mode-toggle
-↓ (Phase 0: assess complexity → simple, skip council)
-↓ (Phase 2: deepseek implements)
-↓ (Phase 3: criteria check loop - build/typecheck/coverage/lint passes)
-↓ (Phase 4: push + create draft PR #456)
-↓ (Phase 5: deploy to pr-456.staging.jamesmiller.blog, run generated E2E tests)
-↓ (Phase 6: post implementation summary to PR)
-↓ (Phase 7: ai-pr-review.yml triggers → claude-sonnet-4-6 reviews diff)
+↓ (Phase 1: deepseek implements)
+↓ (Phase 2: criteria check loop - build/typecheck/coverage/lint passes)
+↓ (Phase 3: push + create draft PR #456)
+↓ (Phase 4: deploy to pr-456.staging.jamesmiller.blog, run generated E2E tests)
+↓ (Phase 5: post implementation summary to PR)
+↓ (Phase 6: ai-pr-review.yml triggers → claude-sonnet-4-6 reviews diff)
 ↓ (if DO_NOT_PUSH: ai-pr-review-respond.yml applies fixes, re-triggers review)
 Preview live + tests pass/fail visible in Actions
 ```
@@ -260,7 +258,7 @@ Preview live + tests pass/fail visible in Actions
 
 ### AI PR Review (`ai-pr-review` workflow)
 
-**When:** A PR is opened or reopened (same-repo PRs only).
+**When:** A PR is opened, reopened, or commits are pushed (same-repo PRs only). Skips if pi[bot] is pushing (prevents auto-fix loops).
 
 **What happens:**
 
@@ -271,7 +269,7 @@ Preview live + tests pass/fail visible in Actions
 5. If `DO_NOT_PUSH` and fix iterations < 3 → dispatches `repository_dispatch: pr-review-needs-fix`
 6. If `DO_NOT_PUSH` and 3 iterations already attempted → labels PR `ai-review-needs-human`
 
-**Concurrency:** Cancels any in-progress review for the same PR number when the PR is reopened.
+**Concurrency:** Cancels any in-progress review for the same PR number when a new push arrives. Human pushes trigger a new review; pi[bot] auto-fix pushes skip review to prevent loops.
 
 ### AI PR Review - Auto Fix (`ai-pr-review-respond` workflow)
 
@@ -370,31 +368,6 @@ Preview live + tests pass/fail visible in Actions
 
 **Why:** Monthly automated competitive + trend analysis keeps the blog evolving with current best practices without manual research time.
 
-### AI Model Upgrade Check (`ai-model-check` workflow)
-
-**When:** On a schedule (15th of month at 08:00 UTC) or manually triggered.
-
-**What happens:**
-
-1. Installs web dependencies and OpenCode tooling
-2. Checks for existing open model-check PRs (skips if found)
-3. Runs `scripts/ai-model-check.sh` with `deepseek-v4-pro`, which:
-   - Researches current non-frontier AI models in use (kimi-k2.6, deepseek-v4-pro, deepseek-v4-flash)
-   - Checks SWE-bench Verified leaderboards and model release notes
-   - Only upgrades if newer model scores 2+ percentage points better
-   - Updates `.pi/agents/council-analyst.md`, `scripts/council.sh`, `AGENTS.md`, and other config files with new versions
-4. Creates or updates a draft PR with audit summary and per-model benchmark details
-5. Outputs PR number to GitHub Actions
-
-**Upgrade criteria:** A model upgrade is applied only if:
-- The newer model has 2+ percentage point improvement on SWE-bench Verified (or equivalent coding benchmark)
-- It is available via the opencode-go/ provider prefix (not a paid frontier API)
-- No documented safety or reliability concerns exist
-
-**Frontier models skipped:** `opencode/claude-sonnet-4-6` (security reviewer), `opencode/gpt-5.5` (council critic), `opencode/gemini-3.5-flash` (council synthesizer) are intentionally not upgraded in this workflow.
-
-**Why:** Keeps non-frontier models current with performance improvements while ensuring frontier models remain stable and trusted for critical tasks.
-
 ### Configuration
 
 - **`.pi/settings.ci.json`** - CI-specific pi settings: uses `deepseek-v4-pro` by default, enables `pi-lens` and `pi-multiagent` extensions
@@ -421,7 +394,6 @@ Preview live + tests pass/fail visible in Actions
 | `scripts/ai-generate-tests.sh` | Generates Playwright E2E tests from issue description using `deepseek-v4-pro` |
 | `scripts/ai-eval-trends.sh` | Computes aggregated eval trends and writes trend summary |
 | `scripts/ai-blog-suggestions.sh` | Monthly blog improvement radar - research, generate, and issue creation |
-| `scripts/ai-model-check.sh` | Monthly AI model upgrade audit - researches newer models, applies upgrades if benchmarks improve, creates PR |
 | `scripts/ai-pr-review-manifest.sh` | Generates scoped diff manifests per reviewer type (security, code-quality, frontend, design, infra) for PR review |
 | `scripts/ai-pr-static-checks.sh` | Runs static analysis (console.log, secrets pattern) against the pre-push review diff |
 | `scripts/fix-em-dashes.sh` | Replaces em dashes with hyphens in source files (runs as part of `pnpm format`) |
@@ -479,14 +451,13 @@ The pre-push hook runs a local `gitleaks` scan when available, then tests. For p
 
 ### Automated PR Review
 
-When you open or reopen a PR, `ai-pr-review.yml` triggers automatically:
+When you open or update a PR, `ai-pr-review.yml` triggers automatically:
 
 1. **Posts 👀** to indicate review is running
 2. **Generates scoped diffs** per reviewer category
 3. **Runs multi-agent review** - security, code-quality, frontend, design, infrastructure reviewers in parallel via `claude-sonnet-4-6`
 4. **Posts verdict** (✅ / ⚠️ / ❌) with findings
 5. **Auto-fix loop** - if findings are fixable and iterations < 3, dispatches `ai-pr-review-respond.yml` to auto-fix and re-review
-6. **Council invocation** - if reviewer flags a systemic architectural or security concern, council analysis is automatically posted
 
 ### Critical vulnerability handling
 

@@ -110,12 +110,40 @@ jobs:
           steps.iter_check.outputs.iter_count >= 3
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           gh label create 'ai-review-needs-human' \
             --color 'b60205' \
             --description 'AI review found issues that could not be auto-fixed' \
             2>/dev/null || true
           gh pr edit "${PR_NUMBER}" --add-label 'ai-review-needs-human'
+
+          # Post inline reply on each unresolved HIGH/CRITICAL finding thread
+          # so authors see the failure reason next to the code, not just a PR-level comment.
+          RUN_URL="https://github.com/${REPO}/actions/runs/${GITHUB_RUN_ID}"
+          INLINE_REPLY_BODY=$(printf '❌ **Auto-fix failed after 3 attempts.**\n\nThe AI agent could not resolve this finding within the retry cap. Likely causes: structural refactor required, verification steps kept failing, or the fix timed out.\n\nHuman review required. To retry a targeted fix, reply with `/ai <instruction>`.\n\n[View last run](%s)' "${RUN_URL}")
+
+          gh api "repos/${REPO}/pulls/${PR_NUMBER}/comments?per_page=100" \
+            > /tmp/all-comments.json 2>/dev/null || echo '[]' > /tmp/all-comments.json
+
+          # Latest top-level finding comment per path+line
+          jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | test("(CRITICAL|HIGH) finding")) | select(.in_reply_to_id == null) | {id, path, line}] | group_by(.path + ":" + (.line | tostring)) | map(max_by(.id))' \
+            /tmp/all-comments.json > /tmp/finding-latest.json
+
+          jq -c '.[]' /tmp/finding-latest.json | while read -r finding; do
+            COMMENT_ID=$(printf '%s' "$finding" | jq -r '.id')
+            REPLY_EXISTS=$(jq --argjson id "$COMMENT_ID" \
+              '[.[] | select(.in_reply_to_id == $id) | select(.user.login == "github-actions[bot]") | select(.body | test("Auto-fix failed after 3 attempts"))] | length' \
+              /tmp/all-comments.json 2>/dev/null || echo '0')
+            if [[ "$REPLY_EXISTS" != '0' ]]; then
+              echo "Reply already exists on comment ${COMMENT_ID}, skipping" >&2
+              continue
+            fi
+            jq -n --arg body "$INLINE_REPLY_BODY" '{body: $body}' | \
+              gh api "repos/${REPO}/pulls/${PR_NUMBER}/comments/${COMMENT_ID}/replies" \
+                --method POST --input - >/dev/null 2>&1 || \
+              echo "Failed to post reply on comment ${COMMENT_ID}" >&2
+          done
 
           LAST_REVIEW=$(gh pr view "${PR_NUMBER}" --json comments \
             --jq '[.comments[] | select(.author.login == "github-actions") | select(.body | test("\\*\\*Verdict:\\*\\*"))] | last | .body' \

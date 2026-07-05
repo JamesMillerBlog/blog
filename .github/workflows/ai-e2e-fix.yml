@@ -132,6 +132,7 @@ jobs:
             git commit -m "fix(e2e): address failing E2E tests (iteration ${FIX_ITER})"
           fi
           if git log "origin/${BRANCH}..HEAD" --oneline | grep -q .; then
+            git pull --rebase origin "${BRANCH}" || true
             git push origin "${BRANCH}"
             echo 'pushed=true' >> "$GITHUB_OUTPUT"
           else

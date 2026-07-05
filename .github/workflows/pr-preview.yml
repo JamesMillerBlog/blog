@@ -272,11 +272,12 @@ jobs:
           HOST=$(printf '%s' "$PREVIEW_URL" | sed 's|https\?://||; s|/.*||')
           echo "Waiting for DNS: ${HOST}" >&2
           for i in $(seq 1 24); do
-            if curl -sf --max-time 10 "${PREVIEW_URL}" -o /dev/null 2>/dev/null; then
-              echo "Preview reachable after ${i} attempts" >&2
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${PREVIEW_URL}" 2>/dev/null || echo '000')
+            if [[ "${CODE}" != '000' && "${CODE}" != 5* ]]; then
+              echo "Preview reachable after ${i} attempts (HTTP ${CODE})" >&2
               exit 0
             fi
-            echo "Attempt ${i}/24 — not ready, waiting 10s..." >&2
+            echo "Attempt ${i}/24 - not ready (HTTP ${CODE}), waiting 10s..." >&2
             sleep 10
           done
           echo "Preview did not become reachable within 4 minutes" >&2

@@ -109,8 +109,40 @@ printf '%s' "$PROMPT" |
 echo '' >&2
 echo '=== Research complete ===' >&2
 
-# Check if any tracked files changed
-CHANGED_FILES=$(git diff --name-only -- .pi/agents/ scripts/ AGENTS.md 2>/dev/null || true)
+# Define the exact files the agent is allowed to touch (must match the agent prompt table)
+ALLOWED_FILES=(
+  '.pi/agents/council-analyst.md'
+  'scripts/ai-implement.sh'
+  'scripts/ai-respond.sh'
+  'scripts/ai-e2e-fix.sh'
+  'scripts/ai-blog-suggestions.sh'
+  'scripts/ai-generate-tests.sh'
+  'scripts/ai-pr-checks-fix.sh'
+  'scripts/ai-pr-delta-review.sh'
+  'scripts/ai-pr-review-fix.sh'
+  'scripts/code-health-check.sh'
+  'scripts/council.sh'
+  'scripts/generate-pr.sh'
+  'scripts/update-docs.sh'
+  'AGENTS.md'
+)
+
+# Verify no files outside the allowlist were modified by the agent
+ALL_CHANGES=$(git diff --name-only 2>/dev/null || true)
+while IFS= read -r f; do
+  [[ -z "$f" ]] && continue
+  found=0
+  for allowed in "${ALLOWED_FILES[@]}"; do
+    [[ "$f" == "$allowed" ]] && found=1 && break
+  done
+  if [[ "$found" -eq 0 ]]; then
+    echo "ERROR: Agent modified file outside allowlist: ${f}" >&2
+    exit 1
+  fi
+done <<< "$ALL_CHANGES"
+
+# Check for changes in allowed files
+CHANGED_FILES=$(git diff --name-only -- "${ALLOWED_FILES[@]}" 2>/dev/null || true)
 
 if [[ -z "$CHANGED_FILES" ]]; then
   echo 'No model upgrades applied — all models are current.' >&2
@@ -121,8 +153,7 @@ echo "=== Changes detected in: ${CHANGED_FILES//$'\n'/, } ===" >&2
 echo '=== Creating upgrade PR ===' >&2
 
 git checkout -b "${BRANCH}"
-# Stage only the files the agent is allowed to touch
-git add .pi/agents/ scripts/ AGENTS.md
+git add "${ALLOWED_FILES[@]}"
 SKIP_DOCS_UPDATE=1 git commit -m "chore: AI model upgrades — ${MONTH}
 
 Monthly automated check found newer non-frontier models with improved benchmark scores.

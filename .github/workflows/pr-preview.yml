@@ -147,6 +147,8 @@ jobs:
               --arg domain "${_CF_DOMAIN}" \
               --arg zone_id "${TF_VAR_cloudflare_zone_id}" \
               '{domain: $domain, enabled: true, zone_id: $zone_id}')
+            echo "Request body: ${_CREATE_BODY}" >&2
+            echo "Endpoint: ${_CF_DOMAINS_URL}" >&2
             _CREATE_RESP=$(curl -s -X POST \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
               -H 'Content-Type: application/json' \

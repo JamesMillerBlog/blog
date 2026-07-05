@@ -120,17 +120,31 @@ jobs:
 
           # cloudflare_r2_custom_domain does not support terraform import - manage via API
           # Must run AFTER terraform apply so the R2 bucket exists
-          CUSTOM_DOMAIN_EXISTS=$(curl -sf \
+          _CF_DOMAIN="pr-${PR_NUMBER}.staging.jamesmiller.blog"
+          _CF_DOMAINS_URL="https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom"
+
+          _DOMAIN_ENABLED=$(curl -sf \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-            "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom" | \
-            jq -r --arg d "pr-${PR_NUMBER}.staging.jamesmiller.blog" \
-            '.result[] | select(.domain == $d) | .domain // empty' 2>/dev/null || true)
-          if [[ -z "$CUSTOM_DOMAIN_EXISTS" ]]; then
+            "${_CF_DOMAINS_URL}" | \
+            jq -r --arg d "${_CF_DOMAIN}" \
+            '.result[] | select(.domain == $d) | .enabled' 2>/dev/null || echo 'missing')
+
+          if [[ "${_DOMAIN_ENABLED}" == 'true' ]]; then
+            echo "Custom domain already active: ${_CF_DOMAIN}" >&2
+          else
+            if [[ "${_DOMAIN_ENABLED}" != 'missing' ]]; then
+              echo "Domain exists but not enabled — deleting stale entry" >&2
+              curl -sf -X DELETE \
+                -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                "${_CF_DOMAINS_URL}/${_CF_DOMAIN}" || true
+              sleep 2
+            fi
+            echo "Creating custom domain: ${_CF_DOMAIN}" >&2
             curl -sf -X POST \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
               -H 'Content-Type: application/json' \
-              -d "{\"domain\":\"pr-${PR_NUMBER}.staging.jamesmiller.blog\",\"enabled\":true,\"zone_id\":\"${TF_VAR_cloudflare_zone_id}\",\"min_tls\":\"1.2\"}" \
-              "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_cloudflare_account_id}/r2/buckets/jamesmiller-blog-pr-${PR_NUMBER}/domains/custom" || true
+              -d "{\"domain\":\"${_CF_DOMAIN}\",\"enabled\":true,\"zone_id\":\"${TF_VAR_cloudflare_zone_id}\",\"min_tls\":\"1.2\"}" \
+              "${_CF_DOMAINS_URL}"
           fi
 
       - name: Configure AWS credentials (deploy)

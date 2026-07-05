@@ -143,10 +143,14 @@ jobs:
               sleep 3
             fi
             echo "Creating custom domain: ${_CF_DOMAIN}" >&2
+            _CREATE_BODY=$(jq -n \
+              --arg domain "${_CF_DOMAIN}" \
+              --arg zone_id "${TF_VAR_cloudflare_zone_id}" \
+              '{domain: $domain, enabled: true, zone_id: $zone_id}')
             _CREATE_RESP=$(curl -s -X POST \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
               -H 'Content-Type: application/json' \
-              -d "{\"domain\":\"${_CF_DOMAIN}\",\"enabled\":true,\"zone_id\":\"${TF_VAR_cloudflare_zone_id}\",\"min_tls\":\"1.2\"}" \
+              -d "${_CREATE_BODY}" \
               "${_CF_DOMAINS_URL}" 2>/dev/null || true)
             echo "Create response: ${_CREATE_RESP}" >&2
             if ! printf '%s' "${_CREATE_RESP}" | jq -e '.success == true' >/dev/null 2>&1; then

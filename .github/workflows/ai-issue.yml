@@ -90,7 +90,34 @@ jobs:
 
           A draft PR will be raised once implementation is complete."
 
+      - name: Assess issue complexity for council
+        id: complexity
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          WORD_COUNT=$(printf '%s' "${ISSUE_BODY}" | wc -w | tr -d ' ')
+          COMPLEX_RE='architect|security|refactor|migrat|database|infrastructure|performance|integrat|breaking.change|redesign|overhaul|multi.component'
+
+          if printf '%s' "${ISSUE_BODY}" | grep -qiE '^council:[[:space:]]*false'; then
+            echo 'run_council=false' >> "$GITHUB_OUTPUT"
+            echo "Council skipped: manual override (council: false in body)" >&2
+          elif printf '%s' "${ISSUE_BODY}" | grep -qiE '^council:[[:space:]]*true'; then
+            echo 'run_council=true' >> "$GITHUB_OUTPUT"
+            echo "Council running: manual override (council: true in body)" >&2
+          elif printf '%s' "${ISSUE_TITLE} ${ISSUE_BODY}" | grep -qiE "${COMPLEX_RE}"; then
+            echo 'run_council=true' >> "$GITHUB_OUTPUT"
+            echo "Council running: complexity keywords detected" >&2
+          elif [[ "${WORD_COUNT}" -ge 100 ]]; then
+            echo 'run_council=true' >> "$GITHUB_OUTPUT"
+            echo "Council running: issue body has ${WORD_COUNT} words (>= 100)" >&2
+          else
+            echo 'run_council=false' >> "$GITHUB_OUTPUT"
+            echo "Council skipped: simple issue (${WORD_COUNT} words, no complexity keywords)" >&2
+          fi
+
       - name: Council pre-implementation review
+        if: steps.complexity.outputs.run_council == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GH_TOKEN: ${{ github.token }}

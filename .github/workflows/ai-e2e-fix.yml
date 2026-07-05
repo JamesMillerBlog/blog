@@ -6,9 +6,6 @@ on:
       pr_number:
         required: true
         type: string
-      branch:
-        required: true
-        type: string
       fix_iter:
         required: true
         type: string
@@ -34,7 +31,7 @@ jobs:
         id: validate
         env:
           RAW_PR: ${{ github.event.inputs.pr_number }}
-          RAW_BRANCH: ${{ github.event.inputs.branch }}
+          RAW_BRANCH: ${{ github.ref_name }}
           RAW_ITER: ${{ github.event.inputs.fix_iter }}
           RAW_RUN_ID: ${{ github.event.inputs.failed_run_id }}
         run: |
@@ -129,9 +126,10 @@ jobs:
         run: |
           if ! git diff --quiet HEAD; then
             git add -A
-            git commit -m "fix(e2e): address failing E2E tests (iteration ${FIX_ITER})"
+            SKIP_DOCS_UPDATE=1 git commit -m "fix(e2e): address failing E2E tests (iteration ${FIX_ITER})"
           fi
           if git log "origin/${BRANCH}..HEAD" --oneline | grep -q .; then
+            git pull --rebase origin "${BRANCH}" || true
             git push origin "${BRANCH}"
             echo 'pushed=true' >> "$GITHUB_OUTPUT"
           else

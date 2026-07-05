@@ -45,7 +45,7 @@ Each check includes \`verification_steps\` — shell commands that exit 0 when t
 Do NOT modify scripts/ai-pr-checks-fix.sh — this script is currently executing and modifying it causes a bash read error.
 
 After fixing all issues and verifying, commit with:
-git add -A && git commit -m \"${COMMIT_MSG}\"
+git add -A && SKIP_DOCS_UPDATE=1 git commit -m \"${COMMIT_MSG}\"
 
 Do NOT push — the CI pipeline handles that.
 

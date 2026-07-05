@@ -44,6 +44,7 @@ Your response MUST end with a JSON block in this exact format — nothing after 
   \"critical_count\": 0,
   \"high_count\": 0,
   \"summary\": \"one sentence verdict\",
+  \"council_question\": \"\",
   \"findings\": [
     {
       \"severity\": \"HIGH\",
@@ -57,7 +58,8 @@ Your response MUST end with a JSON block in this exact format — nothing after 
 \`\`\`
 Valid verdict values: \"SAFE_TO_PUSH\", \"PUSH_WITH_CAUTION\", \"DO_NOT_PUSH\"
 Include ALL CRITICAL and HIGH findings in the findings array. MEDIUM/LOW may be omitted.
-For verification_steps: provide shell commands that exit 0 when the finding is correctly fixed. Use only safe read-only commands: bash -n (shell syntax check), actionlint (workflow lint), yamllint, grep assertions, python3 -m py_compile. Use [] if no mechanical check applies."
+For verification_steps: provide shell commands that exit 0 when the finding is correctly fixed. Use only safe read-only commands: bash -n (shell syntax check), actionlint (workflow lint), yamllint, grep assertions, python3 -m py_compile. Use [] if no mechanical check applies.
+council_question: optional. Set to a specific question string if the findings reveal a systemic architectural or security pattern concern that warrants deeper multi-agent council analysis. Leave as empty string if not needed. See the 'Council invocation' section in the prompt above for criteria."
 
 _LF_REVIEW_START=$(_lf_now)
 printf '%s' "$REVIEW_PROMPT" | \
@@ -82,6 +84,29 @@ if [[ -z "$VERDICT" ]]; then
   HIGH_COUNT=0
 fi
 [[ -z "$VERDICT" ]] && VERDICT="UNKNOWN"
+
+# Run council if the reviewer flagged a systemic concern worth deeper analysis
+COUNCIL_QUESTION=$(echo "$VERDICT_JSON" | jq -r '.council_question // empty' 2>/dev/null || true)
+if [[ -n "$COUNCIL_QUESTION" ]]; then
+  echo "=== Council invoked by reviewer ===" >&2
+  echo "Question: ${COUNCIL_QUESTION}" >&2
+  COUNCIL_OUTPUT=$(bash scripts/council.sh "${COUNCIL_QUESTION}" 2>/dev/null || true)
+  if [[ -n "$COUNCIL_OUTPUT" ]]; then
+    COUNCIL_COMMENT="## Council Analysis
+
+> The AI reviewer flagged a concern requiring deeper architectural analysis.
+
+**Question:** ${COUNCIL_QUESTION}
+
+---
+
+${COUNCIL_OUTPUT}
+
+---
+_Council: scouts (v4-flash x2) -> analyst (kimi-k2.6) + critic (gpt-5.5) -> synthesizer (gemini-3.5-flash)_"
+    gh pr comment "$PR_NUMBER" --body "$COUNCIL_COMMENT" || true
+  fi
+fi
 
 lf_event_log "$LF_TRACE_ID" "verdict" \
   "$(jq -n --arg v "$VERDICT" --arg crit "${CRITICAL_COUNT:-0}" \

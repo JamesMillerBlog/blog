@@ -242,6 +242,28 @@ Tell them to read the diff/files directly using their read tool.
 
 Use `run_status` with `waitSeconds` to wait for all steps to complete, then `step_result` to get each reviewer's output.
 
+## Step 4b: Decide whether to invoke the council
+
+After reading all reviewer outputs, assess whether any finding warrants a deeper council analysis. The council is a multi-agent pipeline (scouts → analyst → critic → synthesizer) that provides architectural reasoning beyond what a single reviewer can offer.
+
+**Set `council_question` to a non-empty string when ALL of these are true:**
+- The finding is systemic — it reflects a design pattern, architectural choice, or security model that spans multiple files or components, not a single fixable bug
+- The reviewer is uncertain about scope or impact (the concern could be serious but it is not clear-cut)
+- The question cannot be resolved by reading the diff alone — it requires reasoning about the broader system
+
+**Examples of findings that warrant council:**
+- "The auth token is stored in localStorage across 4 files — is this pattern safe for this app's threat model?"
+- "The build pipeline now reads from an external URL at build time — what are the supply chain risks of this approach?"
+- "This new caching layer mutates shared state in a way that could cause race conditions — is the concurrency model sound?"
+
+**Do NOT invoke council for:**
+- Individual bugs with clear fixes (missing await, null check, etc.)
+- Style or design system violations
+- Findings where the fix is obvious from the diff
+- Any finding already rated MEDIUM or LOW
+
+**Formulate the question precisely** — include the specific concern, the files involved, and what you need the council to reason about.
+
 ## Step 5: Produce the consolidated report
 
 ```

@@ -129,7 +129,7 @@ jobs:
           echo "List domains response: ${_CF_RESP}" >&2
           _DOMAIN_ENABLED=$(printf '%s' "${_CF_RESP}" | \
             jq -r --arg d "${_CF_DOMAIN}" \
-            '.result[] | select(.domain == $d) | .enabled' 2>/dev/null || echo 'missing')
+            '[.result.domains[]? | select(.domain == $d) | .enabled] | .[0] // "missing"' 2>/dev/null || echo 'missing')
           echo "Domain status for ${_CF_DOMAIN}: enabled=${_DOMAIN_ENABLED}" >&2
 
           if [[ "${_DOMAIN_ENABLED}" == 'true' ]]; then

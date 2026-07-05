@@ -289,7 +289,6 @@ jobs:
               --repo "${REPO}" \
               --ref "${BRANCH}" \
               --field pr_number="${PR_NUMBER}" \
-              --field branch="${BRANCH}" \
               --field fix_iter="${NEXT_ITER}" \
               --field failed_run_id="${RUN_ID}"
           fi

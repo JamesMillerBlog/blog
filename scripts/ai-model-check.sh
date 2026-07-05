@@ -123,7 +123,7 @@ echo '=== Creating upgrade PR ===' >&2
 git checkout -b "${BRANCH}"
 # Stage only the files the agent is allowed to touch
 git add .pi/agents/ scripts/ AGENTS.md
-git commit -m "chore: AI model upgrades — ${MONTH}
+SKIP_DOCS_UPDATE=1 git commit -m "chore: AI model upgrades — ${MONTH}
 
 Monthly automated check found newer non-frontier models with improved benchmark scores.
 See PR body for per-model audit details."

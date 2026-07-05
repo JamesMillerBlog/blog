@@ -126,7 +126,7 @@ jobs:
         run: |
           if ! git diff --quiet HEAD; then
             git add -A
-            git commit -m "fix(e2e): address failing E2E tests (iteration ${FIX_ITER})"
+            SKIP_DOCS_UPDATE=1 git commit -m "fix(e2e): address failing E2E tests (iteration ${FIX_ITER})"
           fi
           if git log "origin/${BRANCH}..HEAD" --oneline | grep -q .; then
             git pull --rebase origin "${BRANCH}" || true

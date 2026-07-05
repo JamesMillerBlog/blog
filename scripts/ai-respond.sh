@@ -83,7 +83,7 @@ lf_trace_index_store "pr-${PR_NUMBER}" "$LF_TRACE_ID"
 
 if ! git diff --quiet || ! git diff --cached --quiet; then
   git add -A
-  git commit -m "fix: action PR comment feedback" || true
+  SKIP_DOCS_UPDATE=1 git commit -m "fix: action PR comment feedback" || true
 fi
 
 

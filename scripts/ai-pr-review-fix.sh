@@ -100,7 +100,7 @@ Each finding includes a \`verification_steps\` array — shell commands that mus
 Do NOT modify scripts/ai-pr-review-fix.sh — this script is currently executing and modifying it causes a bash read error.
 
 After fixing all issues and verifying, commit with:
-git add -A && git commit -m \"${COMMIT_MSG}\"
+git add -A && SKIP_DOCS_UPDATE=1 git commit -m \"${COMMIT_MSG}\"
 
 Do NOT push — the CI pipeline handles that."
 

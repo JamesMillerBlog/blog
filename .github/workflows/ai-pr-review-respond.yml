@@ -157,7 +157,7 @@ jobs:
         run: |
           if ! git diff --quiet HEAD; then
             git add -A
-            git commit -m 'fix: apply AI review fixes'
+            SKIP_DOCS_UPDATE=1 git commit -m 'fix: apply AI review fixes'
           fi
           if git log "origin/${BRANCH}..HEAD" --oneline | grep -q .; then
             git push origin "${BRANCH}"

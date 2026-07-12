@@ -155,11 +155,11 @@ jobs:
               "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
           } > "$BODY_FILE"
 
-          ISSUE_NUMBER=$(gh issue create \
-            --title "🔒 Security audit findings — ${TODAY}" \
+          ISSUE_URL=$(gh issue create \
+            --title "🔒 Security audit findings - ${TODAY}" \
             --label 'security' \
-            --body-file "$BODY_FILE" \
-            --json number --jq '.number')
+            --body-file "$BODY_FILE")
+          ISSUE_NUMBER=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
 
           echo "Created issue #$ISSUE_NUMBER"
           echo "Apply the 'ai-implement' label manually to trigger AI-assisted fixes."

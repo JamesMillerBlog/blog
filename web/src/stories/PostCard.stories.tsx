@@ -11,7 +11,7 @@ const mockPost = {
   ogImage: { url: '' },
   tags: ['Next.js', 'React'],
   coverImage: '',
-  content: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(30),
+  content: 'Sample post content. '.repeat(30),
 }
 
 const meta: Meta<typeof PostCard> = {

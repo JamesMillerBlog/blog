@@ -1,0 +1,12 @@
+name: 'sdlc'
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  sdlc:
+    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@60a30d5fe24c3dabc5090fe1a8eda294e8b454bf
+    with:
+      test-command: 'pnpm install --frozen-lockfile && pnpm test'

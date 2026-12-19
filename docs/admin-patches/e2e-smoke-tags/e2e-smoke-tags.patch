@@ -1,0 +1,87 @@
+From 36af5afaf61b6a7589a086457f5af41f3dfde03b Mon Sep 17 00:00:00 2001
+From: "agent-sdlc-tools[bot]" <agent-sdlc-tools[bot]@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 23:02:30 +0000
+Subject: [PATCH] test(e2e): tag @smoke tests, use first post, wait for
+ animations in a11y (JAM-364)
+
+---
+ web/e2e/a11y.spec.ts  | 10 ++++++++++
+ web/e2e/post.spec.ts  | 10 +++++++---
+ web/e2e/smoke.spec.ts | 10 +++++++++-
+ 3 files changed, 26 insertions(+), 4 deletions(-)
+
+diff --git a/web/e2e/a11y.spec.ts b/web/e2e/a11y.spec.ts
+index e8d933e..d1642fd 100644
+--- a/web/e2e/a11y.spec.ts
++++ b/web/e2e/a11y.spec.ts
+@@ -36,6 +36,16 @@ test.describe('Accessibility audits', () => {
+     if (await postLink.isVisible()) {
+       await postLink.click()
+       await page.waitForURL(/\/posts\//)
++      // Let entrance animations (e.g. the author panel fade-in) finish, otherwise axe measures
++      // contrast on half-transparent text.
++      await page.evaluate(() =>
++        Promise.all(
++          document
++            .getAnimations()
++            .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
++            .map((a) => a.finished)
++        )
++      )
+ 
+       const results = await new AxeBuilder({ page })
+         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+diff --git a/web/e2e/post.spec.ts b/web/e2e/post.spec.ts
+index efc86cc..1944a21 100644
+--- a/web/e2e/post.spec.ts
++++ b/web/e2e/post.spec.ts
+@@ -2,11 +2,15 @@ import { test, expect } from '@playwright/test'
+ 
+ test.describe('Blog post page', () => {
+   test.beforeEach(async ({ page }) => {
+-    // Navigate to a known published post
+-    await page.goto('/posts/what-is-webxr-and-why-is-it-so-exciting')
++    // Open the first post listed on the home page, so the suite also runs against the
++    // placeholder content that CI builds use (a fixed slug would only exist with real posts).
++    await page.goto('/')
++    const postHref = await page.locator('a[href*="/posts/"]').first().getAttribute('href')
++    expect(postHref).toBeTruthy()
++    await page.goto(postHref as string)
+   })
+ 
+-  test('renders navigation and footer', async ({ page }) => {
++  test('renders navigation and footer', { tag: '@smoke' }, async ({ page }) => {
+     await expect(page.locator('img[alt="James Miller Logo"]').first()).toBeVisible()
+     await expect(page.locator('footer')).toBeVisible()
+   })
+diff --git a/web/e2e/smoke.spec.ts b/web/e2e/smoke.spec.ts
+index 11c5e63..67670f4 100644
+--- a/web/e2e/smoke.spec.ts
++++ b/web/e2e/smoke.spec.ts
+@@ -6,7 +6,7 @@ test.describe('Smoke tests', () => {
+     await page.goto('/', { waitUntil: 'domcontentloaded' })
+   })
+ 
+-  test('logo and navigation render', async ({ page }) => {
++  test('logo and navigation render', { tag: '@smoke' }, async ({ page }) => {
+     const logo = page.locator('img[alt="James Miller Logo"]').first()
+     await expect(logo).toBeVisible({ timeout: 15000 })
+ 
+@@ -16,6 +16,14 @@ test.describe('Smoke tests', () => {
+     await expect(projectsLink).toBeVisible()
+   })
+ 
++  test('projects page renders', { tag: '@smoke' }, async ({ page }) => {
++    await page.goto('/projects', { waitUntil: 'domcontentloaded' })
++
++    await expect(page).toHaveURL(/\/projects\/?$/)
++    await expect(page.locator('main')).toBeVisible({ timeout: 15000 })
++    await expect(page.locator('button[data-category]').first()).toBeVisible({ timeout: 15000 })
++  })
++
+   test('tag filtering on home page', async ({ page }) => {
+     const tagPills = page.locator('button[data-tag]')
+     await expect(tagPills.first()).toBeVisible({ timeout: 15000 })
+-- 
+2.39.5
+

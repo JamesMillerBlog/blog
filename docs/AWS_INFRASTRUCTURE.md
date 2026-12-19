@@ -177,7 +177,7 @@ The separate content repo triggers this workflow after syncing posts to S3.
 
 ## 9. Ephemeral Preview Environments
 
-When an issue is labeled `ai-implement`, the GitHub Actions workflow creates a temporary preview environment for the generated PR to enable live testing and E2E validation before merge.
+The `pr-preview.yml` workflow creates a temporary preview environment for each human PR to enable live testing and E2E validation before merge.
 
 ### Architecture
 
@@ -185,18 +185,17 @@ When an issue is labeled `ai-implement`, the GitHub Actions workflow creates a t
 - **Hosting:** Cloudflare R2 bucket per PR: `jamesmiller-blog-pr-{number}`
 - **Domain:** `pr-{number}.staging.jamesmiller.blog` (custom domain via Cloudflare DNS)
 - **Auth:** Reuses the staging Basic Auth Worker (`auth.js`)
-- **Lifecycle:** Created when PR is created, destroyed when PR is merged or via manual workflow
+- **Lifecycle:** Created when PR is created, destroyed via the manual workflow (the automatic on-merge cleanup was removed with the old AI workflows)
 
 ### Terraform Configuration
 
 - `main.tf` — R2 bucket, custom domain, Workers auth script
 - `variables.tf` — PR number, Cloudflare account/zone IDs, Basic Auth credentials
 
-Variables are passed via GitHub Actions environment variables during the preview deployment job in `ai-issue.yml`.
+Variables are passed via GitHub Actions environment variables during the preview deployment job in `pr-preview.yml`.
 
 ### Automated Cleanup
 
-- **On merge:** `ai-pr-merged.yml` runs `terraform destroy` automatically, removing the R2 bucket and custom domain
 - **Manual cleanup:** `destroy-preview-manual.yml` workflow allows manual destruction if needed
 
 ## 10. Scripts
@@ -210,8 +209,3 @@ Asset scripts:
 Local dev content script:
 
 - `./scripts/pull-posts.sh [local-path]` — pull posts from S3 into `web/_posts/` for local development
-
-AI automation scripts:
-
-- `./scripts/ai-implement.sh` — implements issue + pre-push review + creates PR (called by `ai-issue.yml`)
-- `./scripts/ai-generate-tests.sh` — generates Playwright E2E tests from issue description (called by preview deployment job)

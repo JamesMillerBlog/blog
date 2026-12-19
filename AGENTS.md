@@ -22,12 +22,9 @@ Read extra skill files only when relevant:
 - `web/src/app/_components/` - shared components
 - `web/_posts/` - local MDX preview
 - `.agents/skills/` - on-demand cross-tool skills
-- `.ai-evals/` - quality gate thresholds, run data, trends
 - `.claude/agents/` - Claude Code agents
 - `.pi/agents/` - pi custom agent definitions (council, etc.)
 - `.pi/prompts/` - pi workflow prompt templates
-- `.pi/settings.ci.json` - CI-specific pi configuration
-- `.github/workflows/ai-*.yml` - GitHub workflows for AI automation
 
 ## AI Tools
 
@@ -72,14 +69,7 @@ Inside pi, use `/model` or Ctrl+L to switch providers at any time.
 
 | Task                             | Model                            |
 | -------------------------------- | -------------------------------- |
-| Implementation (`ai-implement`)  | `opencode-go/deepseek-v4-pro`    |
-| PR review (`ai-pr-review-run.sh`) | `opencode/claude-sonnet-4-6`     |
-| Fix/respond (`ai-respond.sh`)    | `opencode-go/deepseek-v4-pro`    |
-| E2E test generation              | `opencode-go/deepseek-v4-pro`    |
-| E2E test fixing (`ai-e2e-fix.sh`) | `opencode-go/deepseek-v4-pro`    |
-| Blog suggestions                 | `opencode-go/deepseek-v4-pro`    |
 | Doc updates                      | `opencode-go/deepseek-v4-flash`  |
-| PR generation                    | `opencode-go/deepseek-v4-flash`  |
 | Council scouts (×2)              | `opencode-go/deepseek-v4-flash`  |
 | Council analyst                  | `opencode-go/kimi-k2.6`          |
 | Council critic                   | `opencode/gpt-5.5`               |
@@ -117,9 +107,9 @@ Full spec: `web/design/DESIGN.md`. Key tokens:
 | `security-auditor`  | Vulnerability scanning        |
 | `parallel-executor` | Independent parallel tasks    |
 
-**Reviewer agents** - read-only, dispatched by PR review workflow based on changed file types:
+**Reviewer agents** - read-only, invoked on demand from Claude Code:
 
-| Agent                        | Model                    | Dispatched when                         | Checks                                      |
+| Agent                        | Model                    | Use when                         | Checks                                      |
 | ---------------------------- | ------------------------ | --------------------------------------- | ------------------------------------------- |
 | `reviewer-security`          | `claude-sonnet-4-6`      | always                                  | Secrets, injection, CVEs, exploitable logic |
 | `reviewer-code-quality`      | `claude-haiku-4-5-20251001` | app / infra changes                  | Smells, complexity, best practices          |
@@ -133,25 +123,16 @@ Claude runs in container via `pnpm claude` (no rebuild) or `pnpm claude:fresh` (
 
 ## GitHub Workflows
 
-### AI Development (OpenCode/pi)
+### Deploy & Preview
 
-Eleven workflows automate issue implementation, PR review, E2E test fixing, and blog improvement using OpenCode:
+The old AI issue-implementation, PR-review, E2E-fix and blog-radar workflows were removed (JAM-335); the blog moved to the Agentic SDLC.
 
 | Workflow                       | Trigger                                                              | What it does                                                                                                                                              |
 | ------------------------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ai-issue.yml`                 | Issue labeled `ai-implement` (repo owner only)                       | Runs council pre-implementation review, implements issue with deepseek-v4-pro, runs deterministic criteria check loop, creates draft PR, deploys ephemeral preview, generates E2E tests, runs Playwright tests |
-| `ai-issue-comment.yml`         | Issue comment `/ai <instruction>`, `/resume`, `/retry`, or `/council <question>` (repo owner only) | Runs council for `/council <question>`; finds existing branch/PR for `/ai`/`/resume`/`/retry`; if no branch → re-implements from scratch; `/ai` applies fix then re-deploys preview; `/resume` re-deploys preview without code change; `/retry` re-runs full implementation on existing branch |
-| `ai-pr-comment.yml`            | PR comment with `/ai <instruction>`, `/resume`, `/review`, or `/council <question>` (repo owner only) | Runs council for `/council <question>`; `/ai` applies fix via ai-respond.sh, re-deploys preview, resolves review thread if comment is on inline review; `/resume` re-deploys preview without code change; `/review` triggers review |
-| `ai-pr-review-comment.yml`     | Inline review comment on PR (repo owner only)                        | Assesses inline review feedback, applies fixes via pi, re-deploys preview                                                                                 |
-| `ai-pr-review.yml`             | PR opened, reopened, commits pushed - except skips if pi[bot] pushes (same-repo only) | Runs multi-agent AI review (claude-sonnet-4-6) on the PR diff, posts verdict, dispatches auto-fix if DO_NOT_PUSH and iterations < 3, labels PR needs-human after max iterations |
-| `ai-pr-review-respond.yml`     | `repository_dispatch: pr-review-needs-fix`                           | Validates inputs, applies deepseek-v4-pro fixes for CRITICAL/HIGH findings, pushes (triggering re-review), resolves fixed finding threads, tracks iterations via PR labels, posts emoji status |
-| `ai-e2e-fix.yml`               | Dispatched by `pr-preview.yml` when E2E tests fail (auto)             | Fetches E2E failure logs, runs deepseek-v4-pro agent to fix root cause in application code, pushes fix, auto-iterates up to 3 times, posts progress/result comment |
-| `ai-pr-merged.yml`             | AI-generated PR merged (auto)                                        | Closes linked issue, destroys ephemeral preview environment (Terraform destroy), marks deployment inactive                                                |
-| `pr-preview.yml`               | PR opened, reopened, synchronize (non-bot)                           | Deploys preview environment for human PRs: Terraform apply, build, deploy to R2, run E2E tests, register GitHub deployment, dispatch E2E auto-fix if tests fail |
-| `ai-blog-suggestions.yml`      | Monthly schedule (1st of month) or manual trigger (repo owner)       | Runs blog improvement radar: researches competitor blogs & trends, generates 8-15 prioritized suggestions, creates GitHub issue with `blog-radar` label  |
+| `pr-preview.yml`               | PR opened, reopened, synchronize (non-bot)                           | Deploys preview environment for human PRs: Terraform apply, build, deploy to R2, run E2E tests, register GitHub deployment |
 | `destroy-preview-manual.yml`   | Manual workflow trigger (repo owner)                                 | Destroys PR preview environment(s) by PR number, or all previews if none specified                                                                       |
 
-See `docs/AGENTIC_WORKFLOW.md` for full details including preview deployment architecture, issue template, and E2E test generation.
+See `docs/AGENTIC_WORKFLOW.md` for preview deployment architecture.
 
 ### Security Scanning & Audit
 

@@ -1,0 +1,32 @@
+From 3c2e7bc49690bec3296dd7d0df9412e594e7bc63 Mon Sep 17 00:00:00 2001
+From: "agent-sdlc-tools[bot]" <agent-sdlc-tools[bot]@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 23:02:06 +0000
+Subject: [PATCH] chore(coderabbit): protect .coderabbit.yaml in CODEOWNERS and
+ protected-paths (JAM-364)
+
+---
+ .github/CODEOWNERS    | 1 +
+ .sdlc/protected-paths | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS
+index 3ac0d40..0d8f767 100644
+--- a/.github/CODEOWNERS
++++ b/.github/CODEOWNERS
+@@ -5,3 +5,4 @@
+ /.sdlc/ @JamesMillerBlog
+ /orca.yaml @JamesMillerBlog
+ /scripts/orca/ @JamesMillerBlog
++/.coderabbit.yaml @JamesMillerBlog
+diff --git a/.sdlc/protected-paths b/.sdlc/protected-paths
+index 62cffc0..5a5cf26 100644
+--- a/.sdlc/protected-paths
++++ b/.sdlc/protected-paths
+@@ -5,3 +5,4 @@ web/e2e/**
+ orca.yaml
+ scripts/orca/**
+ bin/grant-valid.mjs
++.coderabbit.yaml
+-- 
+2.39.5
+

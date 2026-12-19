@@ -1,0 +1,57 @@
+From 34e1e955edb42d958fa99b5e338b6c6054d4bfe2 Mon Sep 17 00:00:00 2001
+From: "pi[bot]" <hi@jamesmiller.blog>
+Date: Sat, 19 Dec 2026 15:09:15 +0000
+Subject: [PATCH] ci(sentry): warn when NEXT_PUBLIC_SENTRY_DSN is empty before
+ building
+
+Add a "Check Sentry DSN" step before the build in deploy-site and pr-preview.
+It emits a ::warning:: annotation, not an error, until the repo secret is
+renamed to SENTRY_DSN.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .github/workflows/deploy-site.yml | 8 ++++++++
+ .github/workflows/pr-preview.yml  | 8 ++++++++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/.github/workflows/deploy-site.yml b/.github/workflows/deploy-site.yml
+index 9039c37..c662d26 100644
+--- a/.github/workflows/deploy-site.yml
++++ b/.github/workflows/deploy-site.yml
+@@ -85,6 +85,14 @@ jobs:
+           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+           aws-region: eu-west-2
+ 
++      - name: Check Sentry DSN
++        env:
++          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
++        run: |
++          if [ -z "${NEXT_PUBLIC_SENTRY_DSN}" ]; then
++            echo '::warning::NEXT_PUBLIC_SENTRY_DSN is empty: the repo secret must be named SENTRY_DSN'
++          fi
++
+       - name: Build static site
+         env:
+           POSTS_BUCKET: ${{ vars.POSTS_S3_BUCKET }}
+diff --git a/.github/workflows/pr-preview.yml b/.github/workflows/pr-preview.yml
+index 010dcde..99942a2 100644
+--- a/.github/workflows/pr-preview.yml
++++ b/.github/workflows/pr-preview.yml
+@@ -167,6 +167,14 @@ jobs:
+           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+           aws-region: eu-west-2
+ 
++      - name: Check Sentry DSN
++        env:
++          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
++        run: |
++          if [ -z "${NEXT_PUBLIC_SENTRY_DSN}" ]; then
++            echo '::warning::NEXT_PUBLIC_SENTRY_DSN is empty: the repo secret must be named SENTRY_DSN'
++          fi
++
+       - name: Build site
+         env:
+           POSTS_BUCKET: ${{ vars.POSTS_S3_BUCKET }}
+-- 
+2.39.5
+

@@ -4,3 +4,4 @@
 /.github/CODEOWNERS @JamesMillerBlog
 /.sdlc/ @JamesMillerBlog
 /orca.yaml @JamesMillerBlog
+/scripts/orca/ @JamesMillerBlog

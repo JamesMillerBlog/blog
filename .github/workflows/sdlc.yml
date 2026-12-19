@@ -7,6 +7,6 @@ permissions:
   packages: read
 jobs:
   sdlc:
-    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@483f5a2fe48be6c832f6004bf9006274a863ae29
+    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@d557e4f3a40882225500cb5c345a24066205f9e0
     with:
       test-command: 'pnpm install --frozen-lockfile && pnpm test'

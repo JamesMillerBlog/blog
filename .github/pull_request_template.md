@@ -24,3 +24,10 @@ graph TD
 - [ ] TypeScript passes (`cd web && pnpm tsc --noEmit`)
 - [ ] Design system tokens used (no hardcoded hex)
 - [ ] No secrets committed
+
+## SDLC
+
+<!-- sdlc:pr v1 -->
+- Linear ticket:
+- REQ IDs:
+- Proof links:

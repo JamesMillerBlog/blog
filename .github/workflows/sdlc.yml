@@ -12,7 +12,7 @@ jobs:
     if: >-
       !(github.event.pull_request.head.repo.full_name == github.repository &&
       (startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'release/')))
-    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@08bb88367dd759d3911f6d794c811f3bea0e351f
+    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@845a11d920ee7cb8b8c1b99687b0df4eea542fcc
     with:
       test-command: 'pnpm install --frozen-lockfile && pnpm test'
   release-bypass:

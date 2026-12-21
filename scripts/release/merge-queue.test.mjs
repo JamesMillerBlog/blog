@@ -123,8 +123,22 @@ function parseYamlSubset(text) {
   return result
 }
 
-function assertPolicy(dir) {
-  const raw = readFileSync(join(dir, '.mergify.yml'), 'utf8')
+function extractPatchedMergifyYaml(patchText) {
+  const match = patchText.match(
+    /diff --git a\/\.mergify\.yml b\/\.mergify\.yml\n[\s\S]*?\n@@ [^\n]+ @@\n([\s\S]*?)(?=\ndiff --git |$)/
+  )
+  assert.ok(match, 'patch must contain a .mergify.yml diff hunk')
+  const lines = match[1].split(/\r?\n/)
+  const content = []
+  for (const line of lines) {
+    if (line.startsWith('+')) content.push(line.slice(1))
+    else if (line === '') continue
+    else assert.fail(`unexpected non-addition line in .mergify.yml hunk: ${line}`)
+  }
+  return `${content.join('\n')}\n`
+}
+
+function assertMergifyYaml(raw) {
   assert.doesNotMatch(raw, /—/, '.mergify.yml must not contain em dashes')
   for (const key of FORBIDDEN_KEYS) {
     assert.doesNotMatch(raw, new RegExp(`\\b${key}\\s*:`), `.mergify.yml must not set ${key}`)
@@ -171,13 +185,32 @@ function assertPolicy(dir) {
     queue: { conditions: ['sender=JamesMillerBlog'] },
     dequeue: { conditions: ['sender=JamesMillerBlog'] },
   })
+}
+
+function assertPolicy(dir) {
+  const raw = readFileSync(join(dir, '.mergify.yml'), 'utf8')
+  assertMergifyYaml(raw)
 
   const protectedPaths = readFileSync(join(dir, '.sdlc/protected-paths'), 'utf8').split(/\r?\n/)
   assert.ok(protectedPaths.includes('.mergify.yml'), '.mergify.yml must be in .sdlc/protected-paths')
 }
 
-test('admin patch applies cleanly to protected-paths and satisfies Mergify policy contract', () => {
+test('admin patch .mergify.yml content satisfies Mergify YAML structure contract', () => {
   assert.ok(existsSync(patchPath), 'patches/blog-mergify/blog-mergify.patch is missing')
+  const patchText = readFileSync(patchPath, 'utf8')
+  assertMergifyYaml(extractPatchedMergifyYaml(patchText))
+})
+
+test('admin patch applies cleanly before landing or matches landed state after', () => {
+  assert.ok(existsSync(patchPath), 'patches/blog-mergify/blog-mergify.patch is missing')
+  const patchText = readFileSync(patchPath, 'utf8')
+  const expectedYaml = extractPatchedMergifyYaml(patchText)
+  const landedPath = join(root, '.mergify.yml')
+  if (existsSync(landedPath) && readFileSync(landedPath, 'utf8') === expectedYaml) {
+    assertPolicy(root)
+    return
+  }
+
   const temp = mkdtempSync(join(tmpdir(), 'blog-mergify-test-'))
   try {
     mkdirSync(join(temp, '.sdlc'), { recursive: true })

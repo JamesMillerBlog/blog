@@ -80,7 +80,7 @@ test('native grant job is unconditional, exactly named and uses the pinned image
   assert.match(nativeGrant, /\n    name: sdlc \/ grant-valid\n/)
   assert.doesNotMatch(nativeGrant, /\n    (if|needs|continue-on-error):/)
   assert.doesNotMatch(nativeGrant, /uses: actions\/checkout|node bin\/grant-valid\.mjs|check-runs/)
-  assert.match(nativeGrant, /sdlc@sha256:a3b02e689dc80495fd54b374eb7c20cafafa1fc18c33b068258ed3f60b4f31fe/)
+  assert.match(nativeGrant, /sdlc@sha256:c803f1446fc1528ef53e6339f0fcb34f88af848bd2bf70fe4620167fcf99fe20/)
   assert.match(nativeGrant, /from '\/opt\/agent-tools\/bin\/grant-valid\.mjs'/)
   assert.equal((workflow.match(/^    name: sdlc \/ grant-valid$/gm) ?? []).length, 1)
 })

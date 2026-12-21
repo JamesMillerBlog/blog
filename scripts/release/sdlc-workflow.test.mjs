@@ -102,7 +102,7 @@ test('trusted recheck filters grant comments in expressions and never reads comm
 })
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
-async function retryGrant(conclusion, kind = 'schedule') {
+async function retryGrant(conclusion, kind = 'schedule', pullRequests = [{ number: 7 }]) {
   const raw = grantRecheck.match(/<<'JS'\n([\s\S]*?)\n {10}JS/)[1]
   const code = raw.replace(/^ {10}/gm, '').replace(/^import .*;\n/gm, '')
   const run = new AsyncFunction('process', 'readFileSync', 'githubClient', 'paginated', 'console', code)
@@ -114,7 +114,7 @@ async function retryGrant(conclusion, kind = 'schedule') {
     if (method === 'POST') return null
     if (path.endsWith('/pulls/7')) return pr
     if (path.includes('/pulls?')) return [pr]
-    if (path.includes('/actions/workflows/sdlc.yml/runs?')) return { workflow_runs: [{ id: 42, event: 'pull_request', path: '.github/workflows/sdlc.yml', head_sha: head, status: 'completed', pull_requests: [{ number: 7 }] }] }
+    if (path.includes('/actions/workflows/sdlc.yml/runs?')) return { workflow_runs: [{ id: 42, event: 'pull_request', path: '.github/workflows/sdlc.yml', head_sha: head, status: 'completed', pull_requests: pullRequests }] }
     if (path.includes('/actions/runs/42/jobs?')) return { jobs: [{ id: 70, name: 'sdlc / grant-valid', status: 'completed', conclusion }] }
     throw new Error(`Unexpected request ${path}`)
   }
@@ -139,4 +139,17 @@ test('grant comment retries only its PR, without enumerating other PRs', async (
   const calls = await retryGrant('failure', 'issue_comment')
   assert.ok(calls.every(call => !call.path.includes('/pulls?')))
   assert.equal(calls.filter(call => call.method === 'POST').length, 1)
+})
+
+// JAM-358 recheck concurrency: one slot per PR for grant comments; runs are found by head SHA.
+test('grant comments get a per-PR concurrency slot and never cancel in progress', () => {
+  assert.match(grantRecheck, /group: >-\n\s+sdlc-grant-job-recheck-\$\{\{ \(github\.event_name == 'issue_comment' && github\.event\.issue\.pull_request != null && contains\(github\.event\.comment\.body, 'sdlc-grant-v2 '\)\)\n\s+&& format\('pr-\{0\}', github\.event\.issue\.number\)/)
+  assert.match(grantRecheck, /format\('skip-\{0\}', github\.run_id\)/)
+  assert.match(grantRecheck, /cancel-in-progress: false/)
+  assert.doesNotMatch(grantRecheck, /^  group: sdlc-grant-job-recheck$/m)
+})
+test('rerun selection works when the run has no pull_requests entries', async () => {
+  const writes = (await retryGrant('cancelled', 'workflow_dispatch', [])).filter(call => call.method !== 'GET')
+  assert.deepEqual(writes, [{ path: '/repos/JamesMillerBlog/blog/actions/jobs/70/rerun', method: 'POST' }])
+  assert.doesNotMatch(grantRecheck, /run\.pull_requests|pull_requests\?\.some/)
 })

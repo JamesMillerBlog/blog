@@ -70,3 +70,73 @@ test('the gate pin and release-bypass are untouched', () => {
   )
   assert.ok(jobs['release-bypass'], 'release-bypass job missing')
 })
+
+// Native grant-job landing contract: assert the actual workflow, never git-apply a patch.
+const grantRecheck = readFileSync(new URL('../../.github/workflows/grant-valid.yml', import.meta.url), 'utf8')
+const nativeGrant = jobs['grant-valid'] ?? ''
+
+test('native grant job is unconditional, exactly named and uses the pinned image verifier without checkout', () => {
+  assert.ok(nativeGrant, 'native grant job missing')
+  assert.match(nativeGrant, /\n    name: sdlc \/ grant-valid\n/)
+  assert.doesNotMatch(nativeGrant, /\n    (if|needs|continue-on-error):/)
+  assert.doesNotMatch(nativeGrant, /uses: actions\/checkout|node bin\/grant-valid\.mjs|check-runs/)
+  assert.match(nativeGrant, /sdlc@sha256:a3b02e689dc80495fd54b374eb7c20cafafa1fc18c33b068258ed3f60b4f31fe/)
+  assert.match(nativeGrant, /from '\/opt\/agent-tools\/bin\/grant-valid\.mjs'/)
+  assert.equal((workflow.match(/^    name: sdlc \/ grant-valid$/gm) ?? []).length, 1)
+})
+
+test('native workflow explicitly handles opened, synchronize and reopened on the same head', () => {
+  const types = workflow.match(/on:\n  pull_request:\n    types: \[([^\]]+)\]/)?.[1].split(',').map(type => type.trim())
+  for (const type of ['opened', 'synchronize', 'reopened']) assert.ok(types?.includes(type), `missing pull_request type ${type}`)
+  assert.match(nativeGrant, /pr\.head\?\.sha !== head/)
+  assert.doesNotMatch(nativeGrant, /action.*reopened/)
+})
+
+test('trusted recheck filters grant comments in expressions and never reads comment text in script', () => {
+  assert.match(grantRecheck, /contains\(github\.event\.comment\.body, 'sdlc-grant-v2 '\)/)
+  assert.match(grantRecheck, /actions: write/)
+  assert.doesNotMatch(grantRecheck, /checks: write|pull_request_target|node bin\/grant-valid\.mjs/)
+  assert.match(grantRecheck, /run_attempt == 1/)
+  const script = grantRecheck.slice(grantRecheck.indexOf("<<'JS'"))
+  assert.doesNotMatch(script, /comment\.body|\$\{\{.*comment/)
+})
+
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+async function retryGrant(conclusion, kind = 'schedule') {
+  const raw = grantRecheck.match(/<<'JS'\n([\s\S]*?)\n {10}JS/)[1]
+  const code = raw.replace(/^ {10}/gm, '').replace(/^import .*;\n/gm, '')
+  const run = new AsyncFunction('process', 'readFileSync', 'githubClient', 'paginated', 'console', code)
+  const head = 'a'.repeat(40)
+  const pr = { number: 7, state: 'open', base: { ref: 'main' }, head: { sha: head } }
+  const calls = []
+  const api = async (path, method = 'GET') => {
+    calls.push({ path, method })
+    if (method === 'POST') return null
+    if (path.endsWith('/pulls/7')) return pr
+    if (path.includes('/pulls?')) return [pr]
+    if (path.includes('/actions/workflows/sdlc.yml/runs?')) return { workflow_runs: [{ id: 42, event: 'pull_request', path: '.github/workflows/sdlc.yml', head_sha: head, status: 'completed', pull_requests: [{ number: 7 }] }] }
+    if (path.includes('/actions/runs/42/jobs?')) return { jobs: [{ id: 70, name: 'sdlc / grant-valid', status: 'completed', conclusion }] }
+    throw new Error(`Unexpected request ${path}`)
+  }
+  const event = { issue: { number: 7, pull_request: {} }, workflow_run: { run_attempt: 1 } }
+  await run({ env: { GITHUB_REPOSITORY: 'JamesMillerBlog/blog', GITHUB_EVENT_NAME: kind, GITHUB_EVENT_PATH: 'synthetic.json' }, exit: () => { throw new Error('Unexpected early exit') } },
+    () => JSON.stringify(event), () => api, async (request, path) => request(path), { log() {} })
+  return calls
+}
+
+for (const kind of ['schedule', 'workflow_dispatch', 'workflow_run', 'issue_comment']) {
+  test(`${kind} never requeues successful native grant job`, async () => {
+    assert.ok((await retryGrant('success', kind)).every(call => call.method === 'GET'))
+  })
+}
+for (const conclusion of ['failure', 'cancelled']) {
+  test(`scheduled reconciliation retries ${conclusion} exactly once`, async () => {
+    const writes = (await retryGrant(conclusion)).filter(call => call.method !== 'GET')
+    assert.deepEqual(writes, [{ path: '/repos/JamesMillerBlog/blog/actions/jobs/70/rerun', method: 'POST' }])
+  })
+}
+test('grant comment retries only its PR, without enumerating other PRs', async () => {
+  const calls = await retryGrant('failure', 'issue_comment')
+  assert.ok(calls.every(call => !call.path.includes('/pulls?')))
+  assert.equal(calls.filter(call => call.method === 'POST').length, 1)
+})

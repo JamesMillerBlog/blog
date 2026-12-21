@@ -5,6 +5,13 @@ on:
 permissions:
   contents: read
   packages: read
+  pull-requests: read
+
+# One gate lineage per PR. Only a NEW head (synchronize, first attempt) cancels the older head's run;
+# edited/reopened/reruns never cancel a run on the same head, so a required name is never cancelled mid-flight.
+concurrency:
+  group: sdlc-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' && github.run_attempt == 1 }}
 jobs:
   sdlc:
     # Release PRs (release-please, create-release) have no ticket or PR marker,
@@ -12,7 +19,7 @@ jobs:
     if: >-
       !(github.event.pull_request.head.repo.full_name == github.repository &&
       (startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'release/')))
-    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@845a11d920ee7cb8b8c1b99687b0df4eea542fcc
+    uses: JamesMillerBlog/agent-tools/.github/workflows/gate.yml@24f942289500650b293efb6fafdbd8c5063836e6
     with:
       test-command: 'pnpm install --frozen-lockfile && pnpm test'
   release-bypass:

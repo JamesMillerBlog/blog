@@ -70,6 +70,10 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Release tests
+        working-directory: .
+        run: node --test scripts/release/*.test.mjs
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:

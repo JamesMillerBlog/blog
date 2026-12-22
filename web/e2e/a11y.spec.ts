@@ -36,6 +36,16 @@ test.describe('Accessibility audits', () => {
     if (await postLink.isVisible()) {
       await postLink.click()
       await page.waitForURL(/\/posts\//)
+      // Let entrance animations (e.g. the author panel fade-in) finish, otherwise axe measures
+      // contrast on half-transparent text.
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+            .map((a) => a.finished)
+        )
+      )
 
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

@@ -5,3 +5,5 @@ web/e2e/**
 orca.yaml
 scripts/orca/**
 bin/grant-valid.mjs
+.coderabbit.yaml
+.mergify.yml

@@ -2,11 +2,15 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Blog post page', () => {
   test.beforeEach(async ({ page }) => {
-    // Navigate to a known published post
-    await page.goto('/posts/what-is-webxr-and-why-is-it-so-exciting')
+    // Open the first post listed on the home page, so the suite also runs against the
+    // placeholder content that CI builds use (a fixed slug would only exist with real posts).
+    await page.goto('/')
+    const postHref = await page.locator('a[href*="/posts/"]').first().getAttribute('href')
+    expect(postHref).toBeTruthy()
+    await page.goto(postHref as string)
   })
 
-  test('renders navigation and footer', async ({ page }) => {
+  test('renders navigation and footer', { tag: '@smoke' }, async ({ page }) => {
     await expect(page.locator('img[alt="James Miller Logo"]').first()).toBeVisible()
     await expect(page.locator('footer')).toBeVisible()
   })

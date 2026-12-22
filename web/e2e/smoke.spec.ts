@@ -6,7 +6,7 @@ test.describe('Smoke tests', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
   })
 
-  test('logo and navigation render', async ({ page }) => {
+  test('logo and navigation render', { tag: '@smoke' }, async ({ page }) => {
     const logo = page.locator('img[alt="James Miller Logo"]').first()
     await expect(logo).toBeVisible({ timeout: 15000 })
 
@@ -14,6 +14,14 @@ test.describe('Smoke tests', () => {
     const projectsLink = page.locator('nav >> text=Projects')
     await expect(postsLink).toBeVisible()
     await expect(projectsLink).toBeVisible()
+  })
+
+  test('projects page renders', { tag: '@smoke' }, async ({ page }) => {
+    await page.goto('/projects', { waitUntil: 'domcontentloaded' })
+
+    await expect(page).toHaveURL(/\/projects\/?$/)
+    await expect(page.locator('main')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('button[data-category]').first()).toBeVisible({ timeout: 15000 })
   })
 
   test('tag filtering on home page', async ({ page }) => {

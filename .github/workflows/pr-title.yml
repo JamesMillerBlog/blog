@@ -1,0 +1,35 @@
+name: 'PR Title'
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: 'pr-title'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No job-level `if`: a skipped job reports no check, which would leave a required
+    # `pr-title` check pending. Mergify batch PRs are handled by step conditions instead.
+    steps:
+      - name: 'Mergify batch PR'
+        if: github.event.pull_request.user.login == 'mergify[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          echo 'Mergify batch PR: titles of queued PRs were already checked.'
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: github.event.pull_request.user.login != 'mergify[bot]' || github.event.pull_request.head.repo.full_name != github.repository
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        if: github.event.pull_request.user.login != 'mergify[bot]' || github.event.pull_request.head.repo.full_name != github.repository
+        with:
+          node-version: 22
+
+      - name: 'Check PR title'
+        if: github.event.pull_request.user.login != 'mergify[bot]' || github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/release/conventional.mjs --check-title

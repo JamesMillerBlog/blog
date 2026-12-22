@@ -167,6 +167,14 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: eu-west-2
 
+      - name: Check Sentry DSN
+        env:
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          if [ -z "${NEXT_PUBLIC_SENTRY_DSN}" ]; then
+            echo '::warning::NEXT_PUBLIC_SENTRY_DSN is empty: the repo secret must be named SENTRY_DSN'
+          fi
+
       - name: Build site
         env:
           POSTS_BUCKET: ${{ vars.POSTS_S3_BUCKET }}

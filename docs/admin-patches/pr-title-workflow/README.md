@@ -6,7 +6,11 @@ Location note: `JamesMillerBlog/blog` had no existing admin-patch directory (`pa
 
 ## Files updated by `pr-title-workflow.patch`
 
-- `.github/workflows/pr-title.yml` (new file): runs `node scripts/release/conventional.mjs --check-title` on PR events, skipping checks for Mergify batch PRs via step conditions so no required check hangs pending.
+- `.github/workflows/pr-title.yml` (new file): runs `node scripts/release/conventional.mjs --check-title` on PR events.
+
+## Status
+
+Already landed on `main`. The former batch-PR skip conditions were retired in JAM-365; see [patches/remove-mergify/README.md](../../../patches/remove-mergify/README.md).
 
 ## Dependency
 

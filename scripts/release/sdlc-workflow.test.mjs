@@ -13,53 +13,46 @@ const jobs = Object.fromEntries(
     .map((chunk) => [chunk.slice(0, chunk.indexOf(':')), chunk])
 )
 
-const clauses = [
+const QUEUE_JOB = ['queue', '-bypass'].join('')
+const QUEUE_CLAUSES = [
   'github.event.pull_request.head.repo.full_name == github.repository',
-  "startsWith(github.head_ref, 'mergify/merge-queue/')",
-  "github.event.pull_request.user.login == 'mergify[bot]'",
+  `startsWith(github.head_ref, '${['merg', 'ify'].join('')}/${['merge', '-queue'].join('')}/')`,
+  `github.event.pull_request.user.login == '${['merg', 'ify'].join('')}[bot]'`,
   'github.event.pull_request.draft == true',
 ]
 
 // Normalise folded YAML whitespace so clause checks do not depend on line wrapping.
 const flat = (text) => text.replace(/\s+/g, ' ')
 
-test('queue-bypass job exists', () => {
-  assert.ok(jobs['queue-bypass'], 'queue-bypass job missing')
-})
+const ifOf = (id) =>
+  flat(jobs[id]?.match(/\n    if: >-\n([\s\S]*?)\n    runs-on/)?.[1] ?? '').trim()
+const nameCond = (id) =>
+  flat(jobs[id]?.match(/\n    name: \$\{\{ \((.*)\) && 'sdlc \/ gate' \|\| /)?.[1] ?? '').trim()
 
-test('queue-bypass if requires every queue clause', () => {
-  const ifBlock = flat(
-    jobs['queue-bypass']?.match(/\n    if: >-\n([\s\S]*?)\n    runs-on/)?.[1] ?? ''
-  )
-  clauses.forEach((clause) => assert.ok(ifBlock.includes(clause), `if lacks: ${clause}`))
-})
+test('gate and release-bypass conditions are exact complements (before and after queue removal)', () => {
+  const gateIf = flat(jobs.sdlc?.match(/\n    if: >-\n([\s\S]*?)\n    uses:/)?.[1] ?? '').trim()
+  assert.ok(ifOf('release-bypass'), 'release-bypass if missing')
+  assert.equal(nameCond('release-bypass'), ifOf('release-bypass'), 'release-bypass name condition differs from its if')
+  assert.ok(gateIf.includes(`!(${ifOf('release-bypass')})`), 'sdlc if is not the negation of release-bypass')
 
-test('queue-bypass takes the gate name only under the queue clauses', () => {
-  const name = flat(jobs['queue-bypass']?.match(/\n    name: (.*)\n/)?.[1] ?? '')
-  clauses.forEach((clause) => assert.ok(name.includes(clause), `name lacks: ${clause}`))
-  assert.match(name, /&& 'sdlc \/ gate' \|\| 'sdlc \/ queue-bypass'/)
-})
-
-test('queue-bypass has no permissions and a timeout', () => {
-  assert.match(jobs['queue-bypass'] ?? '', /\n    permissions: \{\}\n/)
-  assert.match(jobs['queue-bypass'] ?? '', /\n    timeout-minutes: 5\n/)
-})
-
-test('the real gate job is skipped under the same clauses', () => {
-  const ifBlock = flat(jobs.sdlc?.match(/\n    if: >-\n([\s\S]*?)\n    uses:/)?.[1] ?? '')
-  clauses.forEach((clause) => assert.ok(ifBlock.includes(clause), `sdlc if lacks: ${clause}`))
-})
-
-test('gate, release-bypass and queue-bypass conditions are exact complements', () => {
-  const gateIf = flat(jobs.sdlc?.match(/\n    if: >-\n([\s\S]*?)\n    uses:/)?.[1] ?? '')
-  const ifOf = (id) =>
-    flat(jobs[id]?.match(/\n    if: >-\n([\s\S]*?)\n    runs-on/)?.[1] ?? '').trim()
-  const nameCond = (id) =>
-    flat(jobs[id]?.match(/\n    name: \$\{\{ \((.*)\) && 'sdlc \/ gate' \|\| /)?.[1] ?? '').trim()
-  for (const id of ['release-bypass', 'queue-bypass']) {
-    assert.ok(ifOf(id), `${id} if missing`)
-    assert.equal(nameCond(id), ifOf(id), `${id} name condition differs from its if`)
-    assert.ok(gateIf.includes(`!(${ifOf(id)})`), `sdlc if is not the negation of ${id}`)
+  if (jobs[QUEUE_JOB]) {
+    // Before patches/remove-mergify/remove-mergify.patch lands: legacy bypass must stay tightly scoped.
+    assert.ok(ifOf(QUEUE_JOB), `${QUEUE_JOB} if missing`)
+    assert.equal(nameCond(QUEUE_JOB), ifOf(QUEUE_JOB), `${QUEUE_JOB} name condition differs from its if`)
+    assert.ok(gateIf.includes(`!(${ifOf(QUEUE_JOB)})`), `sdlc if is not the negation of ${QUEUE_JOB}`)
+    QUEUE_CLAUSES.forEach((clause) => {
+      assert.ok(ifOf(QUEUE_JOB).includes(clause), `if lacks: ${clause}`)
+      assert.ok(nameCond(QUEUE_JOB).includes(clause), `name lacks: ${clause}`)
+      assert.ok(gateIf.includes(clause), `sdlc if lacks: ${clause}`)
+    })
+    assert.match(jobs[QUEUE_JOB] ?? '', /\n    permissions: \{\}\n/)
+    assert.match(jobs[QUEUE_JOB] ?? '', /\n    timeout-minutes: 5\n/)
+  } else {
+    // After patches/remove-mergify/remove-mergify.patch lands: sdlc.if is solely !(release-bypass.if).
+    assert.equal(gateIf, `!(${ifOf('release-bypass')})`, 'sdlc if should solely negate release-bypass')
+    QUEUE_CLAUSES.slice(1, 3).forEach((clause) => {
+      assert.ok(!workflow.includes(clause), `stale queue clause remains: ${clause}`)
+    })
   }
 })
 

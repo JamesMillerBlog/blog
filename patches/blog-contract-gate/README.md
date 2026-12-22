@@ -6,7 +6,7 @@ This PR carries the inert admin patch (`patches/blog-contract-gate/blog-contract
 
 ## Files changed by `patches/blog-contract-gate/blog-contract-gate.patch`
 
-- `.github/workflows/contract-gate.yml` (new file): blog-specific variant of `agent-tools` `c23cbef:.github/workflows/contract-gate.yml`, pinned to SHA-256 `594fde93fff9199b3954c36b1830e57a3a48b6479e947ee838c23508fcc565f2`.
+- `.github/workflows/contract-gate.yml` (new file): blog-specific variant of `agent-tools` `c23cbef:.github/workflows/contract-gate.yml`, pinned to SHA-256 `c52bb88cf5a8201ac26ce50ad49309bc9046d6a6914819d9fe778c264774fe82`.
 - `.github/workflows/pr-checks.yml` (modified): adds a `Release tests` step (`working-directory: .`, `run: node --test scripts/release/*.test.mjs`) to the existing `ci` job without changing any job or check names.
 - `rules/contract-grants.json` (new file): sets `"v": 1` and `"ledgerIssue": 150` (ledger issue: https://github.com/JamesMillerBlog/blog/issues/150).
 - `.sdlc/protected-paths` (modified): adds `rules/contract-grants.json` (note: `.github/workflows/contract-gate.yml` is already covered by `.github/workflows/**`).
@@ -18,7 +18,7 @@ This PR carries the inert admin patch (`patches/blog-contract-gate/blog-contract
 1. Line 2 (header comment): notes that it runs pinned `agent-tools` (`c23cbef`) via `base-tools/`.
 2. Checkout step in `classify`, `contract-gate-enrolled`, and `contract-gate-not-enrolled`: checks out `repository: JamesMillerBlog/agent-tools` at pinned 40-hex `ref: c23cbef936280016c82dad25f3b2d6f5003190dc` into `path: base-tools` with `persist-credentials: false` (instead of checking out `github.sha` of the local repo).
 3. `classify` inline script imports (lines 63-64): imports from `./base-tools/src/lib/contract-binding.js` and `./base-tools/src/lib/contract-authority.js`.
-4. `run:` command in `contract-gate-enrolled` and `contract-gate-not-enrolled`: runs `node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt`.
+4. `run:` command in `contract-gate-enrolled` and `contract-gate-not-enrolled`: copies `base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt` to a sibling `.mjs` file, removes it on exit via `trap`, and runs `node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs` (same `.mjs` fix as `agent-tools` `bb6765e` because Node rejects `.txt` with `ERR_UNKNOWN_FILE_EXTENSION`).
 
 All other lines are byte-identical to `agent-tools` `c23cbef:.github/workflows/contract-gate.yml`. The workflow reads blog PR metadata, files, commit trailer, `rules/contract-grants.json`, and `rules/grant-credential.json` from the GitHub API at `GITHUB_SHA`. No blog PR code is checked out or executed.
 

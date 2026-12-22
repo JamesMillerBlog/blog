@@ -24,7 +24,7 @@ const PINNED_AGENT_TOOLS_SHA = 'c23cbef936280016c82dad25f3b2d6f5003190dc'
 // produced by patches/blog-contract-gate/blog-contract-gate.patch. Any byte
 // change to the workflow requires a newly reviewed hash here.
 const BLOG_CONTRACT_GATE_SHA256 =
-  '594fde93fff9199b3954c36b1830e57a3a48b6479e947ee838c23508fcc565f2'
+  'c52bb88cf5a8201ac26ce50ad49309bc9046d6a6914819d9fe778c264774fe82'
 
 const HEAD_REF_PATTERN =
   /github\.event\.pull_request\.head\b|pull_request\.head\b|\bhead\.(?:sha|ref|repo)\b|\bgithub\.head_ref\b|pull_request\s*\[\s*['"]head['"]\s*\]|fromJSON\s*\([^)]*(?:head|pull_request)/i
@@ -194,11 +194,20 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
     jobs['contract-gate-enrolled'].includes("EXPECTED_ENROLLED: 'true'"),
     'contract-gate-enrolled must set EXPECTED_ENROLLED: true'
   )
+  const expectedRunBlock = [
+    'run: |',
+    '          cp base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt base-tools/patches/proofs-activation-v3/run-contract-gate.mjs',
+    "          trap 'rm -f base-tools/patches/proofs-activation-v3/run-contract-gate.mjs' EXIT",
+    '          node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs',
+  ].join('\n')
   assert.ok(
-    jobs['contract-gate-enrolled'].includes(
-      'run: node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt'
-    ),
-    'contract-gate-enrolled must invoke run-contract-gate.mjs.txt from base-tools/'
+    jobs['contract-gate-enrolled'].includes(expectedRunBlock),
+    'contract-gate-enrolled must copy run-contract-gate.mjs.txt to .mjs with EXIT cleanup and run it'
+  )
+  assert.doesNotMatch(
+    jobs['contract-gate-enrolled'],
+    /node base-tools\/patches\/proofs-activation-v3\/run-contract-gate\.mjs\.txt\b/,
+    'contract-gate-enrolled must not pass .mjs.txt directly to node'
   )
   assert.doesNotMatch(
     jobs['contract-gate-not-enrolled'],
@@ -210,10 +219,13 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
     'contract-gate-not-enrolled must set EXPECTED_ENROLLED: false'
   )
   assert.ok(
-    jobs['contract-gate-not-enrolled'].includes(
-      'run: node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt'
-    ),
-    'contract-gate-not-enrolled must invoke run-contract-gate.mjs.txt from base-tools/'
+    jobs['contract-gate-not-enrolled'].includes(expectedRunBlock),
+    'contract-gate-not-enrolled must copy run-contract-gate.mjs.txt to .mjs with EXIT cleanup and run it'
+  )
+  assert.doesNotMatch(
+    jobs['contract-gate-not-enrolled'],
+    /node base-tools\/patches\/proofs-activation-v3\/run-contract-gate\.mjs\.txt\b/,
+    'contract-gate-not-enrolled must not pass .mjs.txt directly to node'
   )
 }
 

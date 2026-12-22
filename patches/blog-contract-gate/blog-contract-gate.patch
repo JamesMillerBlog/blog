@@ -1,0 +1,192 @@
+diff --git a/.github/workflows/contract-gate.yml b/.github/workflows/contract-gate.yml
+new file mode 100644
+index 0000000..66261ec
+--- /dev/null
++++ b/.github/workflows/contract-gate.yml
+@@ -0,0 +1,152 @@
++# ADMIN FILE: install at .github/workflows/contract-gate.yml on main.
++# Runs ONLY pinned agent-tools (c23cbef) via base-tools/ (pull_request_target).
++# NEVER checks out or executes PR head code.
++# Uses two distinct check/job names (contract-gate-enrolled and
++# contract-gate-not-enrolled) chosen by classifyEnrollment so the grant page
++# never has to rely on check_run.output.summary and stays strictly read-only.
++name: 'SDLC contract gate'
++
++on:
++  pull_request_target:
++    types: [opened, synchronize, reopened, edited]
++
++permissions:
++  actions: read
++  contents: read
++  issues: read
++  pull-requests: read
++
++concurrency:
++  group: contract-gate-${{ github.event.pull_request.number }}
++  cancel-in-progress: true
++
++jobs:
++  classify:
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    outputs:
++      enrolled: ${{ steps.enrol.outputs.enrolled }}
++    steps:
++      - name: 'Verify PR targets the default branch with an immutable base SHA (no secrets)'
++        env:
++          BASE_REF: ${{ github.event.pull_request.base.ref }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++          BASE_SHA: ${{ github.sha }}
++        run: |
++          set -eu
++          if [ -z "$DEFAULT_BRANCH" ] || [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
++            echo "Refusing pull_request_target: base ref '$BASE_REF' is not default branch '$DEFAULT_BRANCH'" >&2
++            exit 1
++          fi
++          case "$BASE_SHA" in
++            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
++            *) echo "Refusing pull_request_target: invalid default-branch SHA" >&2; exit 1 ;;
++          esac
++      - name: 'Check out pinned agent-tools into base-tools (never PR head)'
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          repository: JamesMillerBlog/agent-tools
++          ref: c23cbef936280016c82dad25f3b2d6f5003190dc
++          path: base-tools
++          persist-credentials: false
++      - name: 'Select Node.js version'
++        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
++        with:
++          node-version: '22'
++      - name: 'Classify PR enrolment from live GitHub API'
++        id: enrol
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: |
++          node --input-type=module -e '
++            import { appendFile, readFile } from "node:fs/promises";
++            import { classifyEnrollment } from "./base-tools/src/lib/contract-binding.js";
++            import { githubContractAPI } from "./base-tools/src/lib/contract-authority.js";
++            const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH || "", "utf8"));
++            const pr = event.pull_request;
++            const repo = pr?.base?.repo?.full_name || process.env.GITHUB_REPOSITORY || "";
++            const api = githubContractAPI(process.env.GH_TOKEN || "");
++            const live = await api(`/repos/${repo}/pulls/${pr.number}`);
++            const result = classifyEnrollment(live);
++            await appendFile(process.env.GITHUB_OUTPUT || "", `enrolled=${result.enrolled ? "true" : "false"}\n`);
++          '
++
++  contract-gate-enrolled:
++    name: contract-gate-enrolled
++    needs: classify
++    if: needs.classify.outputs.enrolled == 'true'
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    environment: proofs
++    steps:
++      - name: 'Verify PR targets the default branch with an immutable base SHA (no secrets)'
++        env:
++          BASE_REF: ${{ github.event.pull_request.base.ref }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++          BASE_SHA: ${{ github.sha }}
++        run: |
++          set -eu
++          if [ -z "$DEFAULT_BRANCH" ] || [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
++            echo "Refusing pull_request_target: base ref '$BASE_REF' is not default branch '$DEFAULT_BRANCH'" >&2
++            exit 1
++          fi
++          case "$BASE_SHA" in
++            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
++            *) echo "Refusing pull_request_target: invalid default-branch SHA" >&2; exit 1 ;;
++          esac
++      - name: 'Check out pinned agent-tools into base-tools (never PR head or stale base.sha)'
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          repository: JamesMillerBlog/agent-tools
++          ref: c23cbef936280016c82dad25f3b2d6f5003190dc
++          path: base-tools
++          persist-credentials: false
++      - name: 'Select Node.js version'
++        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
++        with:
++          node-version: '22'
++      - name: 'Verify Linear contract, commit-trailer ticket, scope and proofs'
++        env:
++          EXPECTED_ENROLLED: 'true'
++          LINEAR_READ_KEY: ${{ secrets.LINEAR_READ_KEY }}
++          GH_TOKEN: ${{ github.token }}
++        run: node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt
++
++  contract-gate-not-enrolled:
++    name: contract-gate-not-enrolled
++    needs: classify
++    if: needs.classify.outputs.enrolled == 'false'
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    steps:
++      - name: 'Verify PR targets the default branch with an immutable base SHA'
++        env:
++          BASE_REF: ${{ github.event.pull_request.base.ref }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
++          BASE_SHA: ${{ github.sha }}
++        run: |
++          set -eu
++          if [ -z "$DEFAULT_BRANCH" ] || [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
++            echo "Refusing pull_request_target: base ref '$BASE_REF' is not default branch '$DEFAULT_BRANCH'" >&2
++            exit 1
++          fi
++          case "$BASE_SHA" in
++            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
++            *) echo "Refusing pull_request_target: invalid default-branch SHA" >&2; exit 1 ;;
++          esac
++      - name: 'Check out pinned agent-tools into base-tools (never PR head)'
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
++        with:
++          repository: JamesMillerBlog/agent-tools
++          ref: c23cbef936280016c82dad25f3b2d6f5003190dc
++          path: base-tools
++          persist-credentials: false
++      - name: 'Select Node.js version'
++        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
++        with:
++          node-version: '22'
++      - name: 'Confirm PR is not enrolled'
++        env:
++          EXPECTED_ENROLLED: 'false'
++          GH_TOKEN: ${{ github.token }}
++        run: node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt
+diff --git a/.github/workflows/pr-checks.yml b/.github/workflows/pr-checks.yml
+index 5b1b95b..c6245d9 100644
+--- a/.github/workflows/pr-checks.yml
++++ b/.github/workflows/pr-checks.yml
+@@ -70,6 +70,10 @@ jobs:
+       - name: Test
+         run: pnpm test
+ 
++      - name: Release tests
++        working-directory: .
++        run: node --test scripts/release/*.test.mjs
++
+   shellcheck:
+     runs-on: ubuntu-latest
+     steps:
+diff --git a/.sdlc/protected-paths b/.sdlc/protected-paths
+index 5a5cf26..dfba785 100644
+--- a/.sdlc/protected-paths
++++ b/.sdlc/protected-paths
+@@ -6,3 +6,4 @@ orca.yaml
+ scripts/orca/**
+ bin/grant-valid.mjs
+ .coderabbit.yaml
++rules/contract-grants.json
+diff --git a/rules/contract-grants.json b/rules/contract-grants.json
+new file mode 100644
+index 0000000..aad3af5
+--- /dev/null
++++ b/rules/contract-grants.json
+@@ -0,0 +1,4 @@
++{
++  "v": 1,
++  "ledgerIssue": 150
++}

@@ -1,0 +1,42 @@
+diff --git a/.mergify.yml b/.mergify.yml
+new file mode 100644
+index 00000000..975474fc
+--- /dev/null
++++ b/.mergify.yml
+@@ -0,0 +1,27 @@
++merge_queue:
++  max_parallel_checks: 1
++
++queue_rules:
++  - name: default
++    batch_size: 1
++    merge_method: squash
++    queue_branch_prefix: mergify/merge-queue/
++    branch_protection_injection_mode: none
++    queue_conditions:
++      - base=main
++      - check-success=sdlc / gate
++      - check-success=Dependency Audit
++      - check-success=Secret Scan
++      - check-success=GitGuardian Security Checks
++      - check-success=sdlc / grant-valid
++    merge_conditions:
++      - check-success=Dependency Audit
++      - check-success=Secret Scan
++
++commands_restrictions:
++  queue:
++    conditions:
++      - sender=JamesMillerBlog
++  dequeue:
++    conditions:
++      - sender=JamesMillerBlog
+diff --git a/.sdlc/protected-paths b/.sdlc/protected-paths
+index 62cffc00..a92567d2 100644
+--- a/.sdlc/protected-paths
++++ b/.sdlc/protected-paths
+@@ -5,3 +5,4 @@ web/e2e/**
+ orca.yaml
+ scripts/orca/**
+ bin/grant-valid.mjs
++.mergify.yml

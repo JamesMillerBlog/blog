@@ -34,17 +34,19 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: '**/a11y.spec.ts',
     },
     {
       name: 'a11y',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: '**/*.a11y.ts',
+      testMatch: '**/a11y.spec.ts',
     },
   ],
   webServer: remoteUrl
     ? undefined
     : {
-        command: process.env.CI ? 'pnpm build && pnpm start' : 'pnpm dev',
+        // The production build is a static export (next.config.ts), so `next start` cannot serve it.
+        command: process.env.CI ? 'pnpm build && pnpm exec serve out -l 3000' : 'pnpm dev',
         url: 'http://localhost:3000',
         reuseExistingServer: !process.env.CI,
         timeout: 300000,

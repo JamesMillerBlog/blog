@@ -229,6 +229,8 @@ Updated for CI preview testing:
 - `PLAYWRIGHT_BASE_URL` env var - if set, tests target remote preview instead of localhost
 - `PLAYWRIGHT_BASIC_AUTH_USERNAME` & `PLAYWRIGHT_BASIC_AUTH_PASSWORD` env vars - auto-submitted for preview auth
 - `CI=true` captures video/screenshots on failure, used by test report artifact
+- `CI=true` builds the static export and serves `web/out` with `serve` on port 3000 (`next start` cannot serve a static export)
+- `chromium` project ignores `a11y.spec.ts`; `a11y` project runs only `a11y.spec.ts`
 
 ---
 

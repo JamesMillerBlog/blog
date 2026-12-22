@@ -151,6 +151,9 @@ Four workflows provide continuous security monitoring:
 cd web && pnpm dev                  # dev server
 cd web && pnpm build                # production build
 cd web && pnpm test                 # unit tests (vitest)
+cd web && pnpm test:e2e:smoke       # Playwright @smoke tests (chromium)
+cd web && pnpm test:e2e:full        # all Playwright tests except a11y (chromium)
+cd web && pnpm test:e2e:a11y        # Playwright accessibility audits (a11y project)
 pnpm storybook                      # Storybook dev server (design system showcase)
 pnpm audit:standards                # coding standards audit (quick)
 pnpm audit:standards:full           # coding standards audit (with AI review)

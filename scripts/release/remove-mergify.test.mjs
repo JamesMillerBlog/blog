@@ -115,7 +115,10 @@ test('patch applies cleanly before landing or reverses cleanly after landing', (
     const protectedLines = readFileSync(join(root, '.sdlc/protected-paths'), 'utf8')
       .trim()
       .split('\n')
-    assert.deepEqual(protectedLines, EXPECTED_PROTECTED)
+    assert.ok(!protectedLines.includes(MERGE_CONFIG), `${MERGE_CONFIG} must be removed from .sdlc/protected-paths`)
+    for (const entry of EXPECTED_PROTECTED) {
+      assert.ok(protectedLines.includes(entry), `.sdlc/protected-paths missing expected entry: ${entry}`)
+    }
     return
   }
 

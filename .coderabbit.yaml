@@ -23,9 +23,7 @@ reviews:
       - '.*'
     # Draft PRs are not reviewed until marked ready.
     drafts: false
-    # PRs here are mostly opened by agents/bots: do not exclude any author, except
-    # Mergify batch PRs (draft merge-queue PRs), which are not real review targets.
-    ignore_usernames: ['mergify[bot]']
+    # PRs here are mostly opened by agents/bots: do not exclude any author.
   path_filters:
     - '!**/pnpm-lock.yaml'
     - '!**/package-lock.json'

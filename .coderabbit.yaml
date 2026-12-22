@@ -1,13 +1,64 @@
-# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # Review every PR, including stacked PRs whose base is not the default branch.
 # Without base_branches CodeRabbit only auto-reviews PRs targeting main.
+language: 'en-GB'
+tone_instructions: 'Concise. Review against the ticket and REQ IDs in the PR SDLC block and the repo standards. Never approve.'
 reviews:
+  # chill: every CodeRabbit thread blocks merge (thread resolution is required), so keep nitpicks low.
+  profile: 'chill'
+  auto_approvals:
+    # Comment-only: never APPROVE, never REQUEST_CHANGES.
+    # request_changes_workflow is the deprecated alias of this key; leave it unset.
+    enabled: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  # Informational 'CodeRabbit' status. It is NOT a required check anywhere.
+  commit_status: true
+  fail_commit_status: false
   auto_review:
     enabled: true
     # '.*' = any base branch (regex)
     base_branches:
       - '.*'
-    # PRs here are mostly opened by agents/bots: do not exclude any author.
-    ignore_usernames: []
     # Draft PRs are not reviewed until marked ready.
     drafts: false
+    # PRs here are mostly opened by agents/bots: do not exclude any author, except
+    # Mergify batch PRs (draft merge-queue PRs), which are not real review targets.
+    ignore_usernames: ['mergify[bot]']
+  path_filters:
+    - '!**/pnpm-lock.yaml'
+    - '!**/package-lock.json'
+    - '!**/.terraform.lock.hcl'
+    - '!**/backend_generated.tf'
+    - '!web/out/**'
+    - '!web/.next/**'
+    - '!**/coverage/**'
+    - '!web/e2e/playwright-report/**'
+    - '!web/e2e/test-results/**'
+    - '!web/CHANGELOG.md'
+    - '!**/*.snap'
+    - '!**/*.min.js'
+  path_instructions:
+    - path: '**'
+      instructions: |
+        Read the PR description's "## SDLC" block (marker `<!-- sdlc:pr v1 -->`): the Linear ticket and the REQ IDs.
+        For each REQ ID, state whether this diff implements it and where. Flag changes outside the ticket's scope
+        and REQs with no visible implementation or test. Then review against AGENTS.md (formatting: 2-space indent,
+        single-quoted YAML, no em dashes) and .agents/skills/coding-standards.md (tests first, functional style).
+    - path: 'web/src/**'
+      instructions: 'Apply .agents/skills/frontend.md and .agents/skills/design.md (Byte Mark tokens, web/design/DESIGN.md).'
+    - path: '.github/workflows/**'
+      instructions: |
+        Apply .agents/skills/security.md and .agents/skills/infrastructure.md: actions pinned to full SHAs, least
+        permissions, no secrets in PR-triggered jobs, pull_request_target must never check out or run PR code,
+        no untrusted ${{ }} interpolation inside run:.
+    - path: 'infrastructure/**'
+      instructions: 'Apply .agents/skills/infrastructure.md.'
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - 'AGENTS.md'
+      - '.agents/skills/*.md'
+      - 'web/design/DESIGN.md'

@@ -7,7 +7,8 @@ This PR carries the inert admin patch (`patches/blog-contract-gate/blog-contract
 ## Files changed by `patches/blog-contract-gate/blog-contract-gate.patch`
 
 - `.github/workflows/contract-gate.yml` (new file): blog-specific variant of `agent-tools` `c23cbef:.github/workflows/contract-gate.yml`, pinned to SHA-256 `594fde93fff9199b3954c36b1830e57a3a48b6479e947ee838c23508fcc565f2`.
-- `rules/contract-grants.json` (new file): sets `"v": 1` and `"ledgerIssue": null` so the gate fails closed (`trusted contract ledger not provisioned`) until Patricia creates the ledger issue and fills in its number.
+- `.github/workflows/pr-checks.yml` (modified): adds a `Release tests` step (`working-directory: .`, `run: node --test scripts/release/*.test.mjs`) to the existing `ci` job without changing any job or check names.
+- `rules/contract-grants.json` (new file): sets `"v": 1` and `"ledgerIssue": 150` (ledger issue: https://github.com/JamesMillerBlog/blog/issues/150).
 - `.sdlc/protected-paths` (modified): adds `rules/contract-grants.json` (note: `.github/workflows/contract-gate.yml` is already covered by `.github/workflows/**`).
 
 ## Exact differences from `agent-tools` `c23cbef:.github/workflows/contract-gate.yml`
@@ -24,7 +25,7 @@ All other lines are byte-identical to `agent-tools` `c23cbef:.github/workflows/c
 ### Enrolment and grant page
 
 - Enrolment is opt-in per `agent-tools` `classifyEnrollment` (app author or same-repo `sdlc/` branch). Non-enrolled PRs pass with `not enrolled`.
-- The grant page needs no change because the workflow emits the same check names (`contract-gate-enrolled` and `contract-gate-not-enrolled`).
+- The grant page needs no further blog-specific change relative to `agent-tools/patches/proofs-activation-v3/grant-page-contract-check.patch` (which binds check names `contract-gate-enrolled` / `contract-gate-not-enrolled`, `wfRun.repository.full_name === ref.repo`, `wfRun.path === '.github/workflows/contract-gate.yml'`, `wfRun.event === 'pull_request_target'`, `head_branch === defaultBranch`, and `detailsUrl`). Note that `grant-page-contract-check.patch` is not yet applied to `agent-tools/grant-page-src/` at `c23cbef`.
 
 ### Updating the pinned `agent-tools` SHA
 
@@ -34,7 +35,7 @@ Bump `c23cbef936280016c82dad25f3b2d6f5003190dc` only through a reviewed admin pa
 
 1. Confirm GitHub environment `proofs` exists in `JamesMillerBlog/blog`.
 2. Confirm secret `LINEAR_READ_KEY` is configured in the `proofs` environment (verify by name only in repository Settings, never read or print its value).
-3. Patricia creates the contract-grants ledger issue in `JamesMillerBlog/blog`. Note its positive integer number as `<LEDGER_ISSUE_NUMBER>`.
+3. Ledger issue is already created at https://github.com/JamesMillerBlog/blog/issues/150 and configured directly in `rules/contract-grants.json`.
 
 ## Apply order
 
@@ -47,15 +48,14 @@ git apply patches/blog-contract-gate/blog-contract-gate.patch
 git diff --stat
 ```
 
-3. To enable enrolled PRs after Patricia creates the ledger issue, replace `null` in `rules/contract-grants.json` with `<LEDGER_ISSUE_NUMBER>` (a positive integer). Leaving `null` fails closed with `trusted contract ledger not provisioned`.
-4. Verify the patched tree:
+3. Verify the patched tree:
 
 ```sh
 node --test scripts/release/*.test.mjs
 pnpm install --frozen-lockfile && pnpm test
 ```
 
-5. Commit and land the admin patch on `main` per admin procedure.
+4. Commit and land the admin patch on `main` per admin procedure.
 
 ## Rollback
 
@@ -65,4 +65,4 @@ git apply --reverse patches/blog-contract-gate/blog-contract-gate.patch
 git diff --stat
 ```
 
-If `rules/contract-grants.json` was edited to set `<LEDGER_ISSUE_NUMBER>`, restore it to `null` first (or remove it directly) before running `git apply --reverse`. Re-run `node --test scripts/release/*.test.mjs` after rollback.
+Re-run `node --test scripts/release/*.test.mjs` after rollback.

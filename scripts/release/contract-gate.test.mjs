@@ -14,9 +14,11 @@ const patchPath = join(root, patchRel)
 const readmePath = join(root, patchDir, 'README.md')
 
 const WORKFLOW_REL = '.github/workflows/contract-gate.yml'
+const PR_CHECKS_REL = '.github/workflows/pr-checks.yml'
 const GRANTS_REL = 'rules/contract-grants.json'
 const PROTECTED_REL = '.sdlc/protected-paths'
 
+const EXPECTED_LEDGER_ISSUE = 150
 const PINNED_AGENT_TOOLS_SHA = 'c23cbef936280016c82dad25f3b2d6f5003190dc'
 // SECURITY BOUNDARY: exact-content SHA-256 pin of the blog contract-gate.yml
 // produced by patches/blog-contract-gate/blog-contract-gate.patch. Any byte
@@ -34,14 +36,29 @@ const git = (args, cwd = root) =>
 
 const isPatchLanded = () => existsSync(join(root, WORKFLOW_REL))
 
+// Mirrors agent-tools/src/lib/contract-authority.js contract-grants.json validation.
+function validateContractGrantsConfig(config) {
+  return (
+    config !== null &&
+    typeof config === 'object' &&
+    !Array.isArray(config) &&
+    Object.keys(config).sort().join(',') === 'ledgerIssue,v' &&
+    config.v === 1 &&
+    Number.isSafeInteger(config.ledgerIssue) &&
+    config.ledgerIssue >= 1
+  )
+}
+
 function withPatchedTree(fn) {
   if (isPatchLanded()) {
     return fn(root)
   }
   const temp = mkdtempSync(join(tmpdir(), 'blog-contract-gate-test-'))
   try {
-    mkdirSync(join(temp, dirname(PROTECTED_REL)), { recursive: true })
-    cpSync(join(root, PROTECTED_REL), join(temp, PROTECTED_REL))
+    for (const rel of [PROTECTED_REL, PR_CHECKS_REL]) {
+      mkdirSync(join(temp, dirname(rel)), { recursive: true })
+      cpSync(join(root, rel), join(temp, rel))
+    }
     const init = git(['init', '-q'], temp)
     assert.equal(init.status, 0, init.stderr)
     const apply = git(['apply', patchPath], temp)
@@ -74,7 +91,6 @@ function parseTopJobs(text) {
 }
 
 function assertWorkflowSafety(text, label = WORKFLOW_REL) {
-  // Exact trigger: pull_request_target with types [opened, synchronize, reopened, edited]
   const onMatch = text.match(/\non:\n([\s\S]*?)\npermissions:\n/)
   assert.ok(onMatch, `${label} must have on: followed by permissions:`)
   assert.equal(
@@ -83,7 +99,6 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
     `${label} must trigger only on pull_request_target [opened, synchronize, reopened, edited]`
   )
 
-  // Exact top-level permissions (read-only)
   const permMatch = text.match(/\npermissions:\n([\s\S]*?)\nconcurrency:\n/)
   assert.ok(permMatch, `${label} must have permissions: followed by concurrency:`)
   assert.equal(
@@ -97,14 +112,12 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
     `${label} top-level permissions must be strictly actions/contents/issues/pull-requests read`
   )
 
-  // No PR head references anywhere in the workflow
   assert.doesNotMatch(
     text,
     HEAD_REF_PATTERN,
     `${label} must not reference PR head (github.event.pull_request.head etc.)`
   )
 
-  // Pinned 40-hex SHA constant
   assert.match(PINNED_AGENT_TOOLS_SHA, /^[0-9a-f]{40}$/)
 
   const jobs = parseTopJobs(text)
@@ -115,14 +128,12 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
   )
 
   for (const [jobId, chunk] of Object.entries(jobs)) {
-    // No job-level permissions
     assert.doesNotMatch(
       chunk,
       /\n    permissions:/,
       `${label} job ${jobId} must not declare permissions`
     )
 
-    // First step must be base-ref check before any uses:
     const stepsIdx = chunk.indexOf('\n    steps:\n')
     assert.ok(stepsIdx >= 0, `${label} job ${jobId} must define steps:`)
     const stepsText = chunk.slice(stepsIdx + 11)
@@ -149,7 +160,6 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
     )
     assert.ok(first.includes('exit 1'), `${label} job ${jobId} first step must fail closed`)
 
-    // Every checkout step must pin JamesMillerBlog/agent-tools at the 40-hex SHA into base-tools
     const checkouts = steps.filter((s) => /^\s+uses:\s*actions\/checkout@/im.test(s))
     assert.ok(checkouts.length >= 1, `${label} job ${jobId} must check out pinned agent-tools`)
     for (const co of checkouts) {
@@ -172,7 +182,6 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
     }
   }
 
-  // Enrolment and secret scoping
   assert.ok(
     jobs['contract-gate-enrolled'].includes('environment: proofs'),
     'contract-gate-enrolled must use environment: proofs'
@@ -208,20 +217,24 @@ function assertWorkflowSafety(text, label = WORKFLOW_REL) {
   )
 }
 
-test('admin patch bundle and README exist with apply order, env/secret names, placeholder, and rollback', () => {
+test('admin patch bundle and README exist with apply order, env/secret names, ledger 150, grant-page note, and accurate rollback', () => {
   assert.ok(existsSync(patchPath), `${patchRel} is missing`)
   assert.ok(existsSync(readmePath), `${patchDir}/README.md is missing`)
   const readme = readFileSync(readmePath, 'utf8')
   assert.doesNotMatch(readme, /—/, 'README must not contain em dashes')
+  assert.ok(!readme.includes('<LEDGER_ISSUE_NUMBER>'), 'README must not contain placeholder <LEDGER_ISSUE_NUMBER>')
+  assert.ok(!readme.includes('or remove it directly'), 'README rollback must not instruct deleting rules/contract-grants.json before reverse apply')
   for (const phrase of [
     `git apply --check ${patchRel}`,
     `git apply ${patchRel}`,
     `git apply --reverse --check ${patchRel}`,
     'proofs',
     'LINEAR_READ_KEY',
-    '<LEDGER_ISSUE_NUMBER>',
+    'https://github.com/JamesMillerBlog/blog/issues/150',
+    'grant-page-contract-check.patch',
     PINNED_AGENT_TOOLS_SHA,
     WORKFLOW_REL,
+    PR_CHECKS_REL,
     GRANTS_REL,
     PROTECTED_REL,
   ]) {
@@ -247,7 +260,6 @@ test('blog contract-gate.yml satisfies SHA-256 pin, pull_request_target safety i
     assertWorkflowPin(raw, WORKFLOW_REL)
     assertWorkflowSafety(raw.toString('utf8'), WORKFLOW_REL)
 
-    // Negative pin checks: 1-char change, trailing newline, CRLF must all fail
     const text = raw.toString('utf8')
     assert.throws(
       () => assertWorkflowPin(Buffer.from(text.replace('SDLC contract gate', 'SDLC contract gatE'), 'utf8')),
@@ -264,17 +276,33 @@ test('blog contract-gate.yml satisfies SHA-256 pin, pull_request_target safety i
   })
 })
 
-test('patched rules/contract-grants.json fails closed with unprovisioned ledger and protected-paths locks it', () => {
+test('patched rules/contract-grants.json has exact schema with ledgerIssue 150 and negative fixtures fail closed', () => {
   assert.ok(existsSync(patchPath), `${patchRel} is missing`)
   withPatchedTree((dir) => {
     const grants = JSON.parse(readFileSync(join(dir, GRANTS_REL), 'utf8'))
     assert.equal(grants.v, 1, 'contract-grants.json must declare v: 1')
     assert.deepEqual(Object.keys(grants).sort(), ['ledgerIssue', 'v'])
-    assert.equal(
-      Number.isSafeInteger(grants.ledgerIssue) && grants.ledgerIssue >= 1,
-      false,
-      'unprovisioned ledgerIssue must fail closed (not a positive integer)'
-    )
+    assert.equal(grants.ledgerIssue, EXPECTED_LEDGER_ISSUE, `ledgerIssue must be ${EXPECTED_LEDGER_ISSUE}`)
+    assert.equal(validateContractGrantsConfig(grants), true)
+
+    // Negative fixtures must fail closed
+    for (const bad of [
+      null,
+      {},
+      { v: 1 },
+      { v: 1, ledgerIssue: null },
+      { v: 1, ledgerIssue: '<LEDGER_ISSUE_NUMBER>' },
+      { v: 1, ledgerIssue: 0 },
+      { v: 1, ledgerIssue: -1 },
+      { v: 2, ledgerIssue: 150 },
+      { v: 1, ledgerIssue: 150, extra: true },
+    ]) {
+      assert.equal(
+        validateContractGrantsConfig(bad),
+        false,
+        `expected invalid config to fail closed: ${JSON.stringify(bad)}`
+      )
+    }
 
     const protectedLines = readFileSync(join(dir, PROTECTED_REL), 'utf8')
       .trim()
@@ -286,6 +314,21 @@ test('patched rules/contract-grants.json fails closed with unprovisioned ledger 
     assert.ok(
       protectedLines.includes('.github/workflows/**'),
       `${PROTECTED_REL} must keep .github/workflows/**`
+    )
+  })
+})
+
+test('patched pr-checks.yml runs release tests in existing ci job without changing job names', () => {
+  assert.ok(existsSync(patchPath), `${patchRel} is missing`)
+  withPatchedTree((dir) => {
+    const text = readFileSync(join(dir, PR_CHECKS_REL), 'utf8')
+    const jobs = parseTopJobs(text)
+    assert.deepEqual(Object.keys(jobs), ['ci', 'shellcheck', 'coverage'])
+    const ci = jobs.ci
+    assert.ok(ci.includes('name: Release tests'), 'ci job must define Release tests step')
+    assert.ok(
+      ci.includes('working-directory: .\n        run: node --test scripts/release/*.test.mjs'),
+      'Release tests step must run node --test scripts/release/*.test.mjs from repo root'
     )
   })
 })

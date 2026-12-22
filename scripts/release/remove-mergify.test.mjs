@@ -108,7 +108,9 @@ test('patch applies cleanly before landing or reverses cleanly after landing', (
   const landed = isPatchLanded()
   if (landed) {
     assert.equal(existsSync(join(root, MERGE_CONFIG)), false, `${MERGE_CONFIG} must be deleted`)
-    const rev = git(['apply', '--reverse', '--check', patchPath])
+    // Exclude .sdlc/protected-paths from full reverse-apply because later admin patches
+    // legitimately append entries (e.g. rules/contract-grants.json); verify its entries directly below.
+    const rev = git(['apply', '--reverse', '--check', '--exclude=.sdlc/protected-paths', patchPath])
     assert.equal(rev.status, 0, `expected reverse check to pass:\n${rev.stderr}`)
     const hits = findForbidden(root, listTracked())
     assert.deepEqual(hits, [], `references remain after landing:\n${hits.join('\n')}`)

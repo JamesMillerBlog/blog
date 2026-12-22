@@ -156,6 +156,21 @@ index 0000000..66261ec
 +          EXPECTED_ENROLLED: 'false'
 +          GH_TOKEN: ${{ github.token }}
 +        run: node base-tools/patches/proofs-activation-v3/run-contract-gate.mjs.txt
+diff --git a/.github/workflows/pr-checks.yml b/.github/workflows/pr-checks.yml
+index 5b1b95b..c6245d9 100644
+--- a/.github/workflows/pr-checks.yml
++++ b/.github/workflows/pr-checks.yml
+@@ -70,6 +70,10 @@ jobs:
+       - name: Test
+         run: pnpm test
+ 
++      - name: Release tests
++        working-directory: .
++        run: node --test scripts/release/*.test.mjs
++
+   shellcheck:
+     runs-on: ubuntu-latest
+     steps:
 diff --git a/.sdlc/protected-paths b/.sdlc/protected-paths
 index 5a5cf26..dfba785 100644
 --- a/.sdlc/protected-paths
@@ -167,11 +182,11 @@ index 5a5cf26..dfba785 100644
 +rules/contract-grants.json
 diff --git a/rules/contract-grants.json b/rules/contract-grants.json
 new file mode 100644
-index 0000000..63aa0fe
+index 0000000..aad3af5
 --- /dev/null
 +++ b/rules/contract-grants.json
 @@ -0,0 +1,4 @@
 +{
 +  "v": 1,
-+  "ledgerIssue": null
++  "ledgerIssue": 150
 +}

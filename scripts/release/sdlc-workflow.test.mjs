@@ -66,7 +66,7 @@ test('the gate pin and release-bypass are untouched', () => {
 
 // Single-producer grant-valid contract (JAM-373): assert the live workflows, never git-apply a patch.
 const grantValidWorkflow = readFileSync(new URL('../../.github/workflows/grant-valid.yml', import.meta.url), 'utf8')
-const IMAGE_DIGEST = 'sha256:10d11ecf8d36fb50cd610c1d282ab3aec19df0a63704e23c3d19f36bd5b42119'
+const IMAGE_DIGEST = 'sha256:64060ded95b58e19d5d44275b70ce915793f6a3ff380cbc29bd7da2fb2ec6014'
 
 test('sdlc.yml has no native grant-valid job (single producer rule)', () => {
   assert.equal(jobs['grant-valid'], undefined, 'native grant-valid job must be removed from sdlc.yml')

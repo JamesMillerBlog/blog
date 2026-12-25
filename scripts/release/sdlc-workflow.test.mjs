@@ -66,7 +66,7 @@ test('the gate pin and release-bypass are untouched', () => {
 
 // Native grant-valid + rerun-only companion contract (JAM-394 / JAM-419 / JAM-423).
 const grantValidWorkflow = readFileSync(new URL('../../.github/workflows/grant-valid.yml', import.meta.url), 'utf8')
-const IMAGE_DIGEST = 'sha256:61d8bf6402f753b5e6199b6cbda5ca8b8fe71dbf4bed8258955bc89ce8c8ca10'
+const IMAGE_DIGEST = 'sha256:cf7936dfb49f0d0c317d3e951e139bf92d80363a10e24ae37a70178187584237'
 const EXCEPTION_TRIGGER = ['sdlc-grant', '-exception-v1 '].join('')
 
 test('sdlc.yml has native grant-valid job on new digest with read-only permissions and zero exception grants', () => {

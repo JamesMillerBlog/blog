@@ -64,15 +64,27 @@ test('the gate pin and release-bypass are untouched', () => {
   assert.ok(jobs['release-bypass'], 'release-bypass job missing')
 })
 
-// Single-producer grant-valid contract (JAM-373): assert the live workflows, never git-apply a patch.
+// Native grant-valid + rerun-only companion contract (JAM-394 / JAM-419 / JAM-423).
 const grantValidWorkflow = readFileSync(new URL('../../.github/workflows/grant-valid.yml', import.meta.url), 'utf8')
-const IMAGE_DIGEST = 'sha256:64060ded95b58e19d5d44275b70ce915793f6a3ff380cbc29bd7da2fb2ec6014'
+const IMAGE_DIGEST = 'sha256:c43cbf046afde0ead7f482abcf0177f057a71b4ad5d50edcb04563b7cecf5706'
+const EXCEPTION_TRIGGER = ['sdlc-grant', '-exception-v1 '].join('')
 
-test('sdlc.yml has no native grant-valid job (single producer rule)', () => {
-  assert.equal(jobs['grant-valid'], undefined, 'native grant-valid job must be removed from sdlc.yml')
-  assert.doesNotMatch(workflow, /name: sdlc \/ grant-valid/)
-  assert.doesNotMatch(workflow, /grant-valid\.mjs/)
-  assert.doesNotMatch(workflow, /sha256:(c803f144|a3b02e68)/)
+test('sdlc.yml has native grant-valid job on new digest with read-only permissions and zero exception grants', () => {
+  const gv = jobs['grant-valid']
+  assert.ok(gv, 'native grant-valid job missing from sdlc.yml')
+  assert.match(gv, /\n    name: sdlc \/ grant-valid\n/)
+  assert.match(gv, new RegExp(`sdlc@${IMAGE_DIGEST}`))
+  assert.doesNotMatch(gv, /checks: write|actions: write|pull_request_target|uses: actions\/checkout/)
+  assert.match(gv, /contents: read/)
+  assert.match(gv, /packages: read/)
+  assert.match(gv, /pull-requests: read/)
+  assert.match(gv, /evaluatePasskeyGrant/)
+  assert.match(gv, /checkContractGateEnrolled/)
+  assert.match(gv, /classifyEnrollment/)
+  assert.match(gv, /commentsTruncated/)
+  assert.match(gv, /MAX_PR_FILES/)
+  assert.ok(!gv.includes(EXCEPTION_TRIGGER), 'exception trigger must not appear in sdlc.yml')
+  assert.doesNotMatch(workflow, /sha256:(c803f144|a3b02e68|64060ded)/)
 })
 
 test('native workflow explicitly handles opened, synchronize and reopened on the same head', () => {
@@ -80,47 +92,56 @@ test('native workflow explicitly handles opened, synchronize and reopened on the
   for (const type of ['opened', 'synchronize', 'reopened']) assert.ok(types?.includes(type), `missing pull_request type ${type}`)
 })
 
-test('grant-valid.yml is the single producer with checks: write, pinned image, and safe expression filters', () => {
-  assert.match(grantValidWorkflow, /^name: SDLC grant-valid$/m)
-  assert.match(grantValidWorkflow, /checks: write/)
-  assert.doesNotMatch(grantValidWorkflow, /actions: write|pull_request_target|uses: actions\/checkout|node bin\/grant-valid\.mjs/)
+test('grant-valid.yml is rerun-only SDLC grant job recheck with actions: write, new digest, and zero exception triggers', () => {
+  const activeGrantValid = grantValidWorkflow.split('\n').filter(line => !/^\s*#/.test(line)).join('\n')
+  assert.match(grantValidWorkflow, /^name: SDLC grant job recheck$/m)
+  assert.match(activeGrantValid, /actions: write/)
+  assert.doesNotMatch(activeGrantValid, /checks: write|pull_request_target|uses: actions\/checkout|checkPullRequest/)
   assert.match(grantValidWorkflow, new RegExp(`sdlc@${IMAGE_DIGEST}`))
-  assert.doesNotMatch(grantValidWorkflow, /sha256:(c803f144|a3b02e68)/)
-  assert.match(grantValidWorkflow, /GRANT_MODE: passkey/)
-  assert.match(grantValidWorkflow, /workflow_run:\n\s+workflows: \['sdlc'\]\n\s+types: \[requested, completed\]/)
+  assert.doesNotMatch(grantValidWorkflow, /sha256:(c803f144|a3b02e68|64060ded)/)
+  assert.match(grantValidWorkflow, /workflow_run:\n\s+workflows: \['sdlc', 'SDLC contract gate'\]\n\s+types: \[completed\]/)
   assert.match(grantValidWorkflow, /issue_comment:\n\s+types: \[created, edited, deleted\]/)
+  assert.match(grantValidWorkflow, /group: >-\n\s+sdlc-grant-job-recheck-/)
   assert.match(grantValidWorkflow, /contains\(github\.event\.comment\.body, 'sdlc-grant-v2 '\)/)
-  assert.match(grantValidWorkflow, /contains\(github\.event\.comment\.body, 'sdlc-grant-exception-v1 '\)/)
-  assert.match(grantValidWorkflow, /github\.event\.action == 'edited' && \(contains\(github\.event\.changes\.body\.from, 'sdlc-grant-v2 '\) \|\| contains\(github\.event\.changes\.body\.from, 'sdlc-grant-exception-v1 '\)\)/)
+  assert.match(grantValidWorkflow, /github\.event\.action == 'edited' && contains\(github\.event\.changes\.body\.from, 'sdlc-grant-v2 '\)/)
+  assert.ok(!grantValidWorkflow.includes(EXCEPTION_TRIGGER), 'exception trigger must not appear in grant-valid.yml')
   assert.match(grantValidWorkflow, /run_attempt == 1/)
-  assert.match(grantValidWorkflow, /import \{ githubClient, paginated, loadCredential, checkPullRequest \} from '\/opt\/agent-tools\/bin\/grant-valid\.mjs';/)
+  assert.match(grantValidWorkflow, /format\('skip-\{0\}', github\.run_id\)/)
+  assert.match(grantValidWorkflow, /cancel-in-progress: false/)
+  assert.match(grantValidWorkflow, /import \{ githubClient, paginated \} from '\/opt\/agent-tools\/bin\/grant-valid\.mjs';/)
   const script = grantValidWorkflow.slice(grantValidWorkflow.indexOf("<<'JS'"))
   assert.doesNotMatch(script, /comment\.body|\$\{\{.*comment/)
 })
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
-async function runGrantValid({ kind = 'schedule', prs = undefined, event = undefined, checkImpl = undefined, loadImpl = undefined, runId = '99' } = {}) {
+async function runRecheck({ kind = 'schedule', prs = undefined, runsByHead = {}, jobsByRun = {}, event = undefined } = {}) {
   const raw = grantValidWorkflow.match(/<<'JS'\n([\s\S]*?)\n {10}JS/)[1]
   const code = raw.replace(/^ {10}/gm, '').replace(/^import .*;\n/gm, '')
-  const run = new AsyncFunction('process', 'readFileSync', 'githubClient', 'paginated', 'loadCredential', 'checkPullRequest', 'console', code)
+  const run = new AsyncFunction('process', 'readFileSync', 'githubClient', 'paginated', 'console', code)
   const head = 'a'.repeat(40)
   const defaultPr = { number: 7, state: 'open', base: { ref: 'main' }, head: { sha: head } }
   const openPrs = prs ?? [defaultPr]
   const calls = []
-  const checked = []
+  const reruns = []
   let exited = false
   const api = async (path, method = 'GET') => {
     calls.push({ path, method })
+    if (method === 'POST' && path.endsWith('/rerun')) {
+      reruns.push(path)
+      return {}
+    }
     if (path.endsWith('/pulls/7')) return openPrs.find(p => p.number === 7) ?? defaultPr
+    const prMatch = path.match(/\/pulls\/(\d+)$/)
+    if (prMatch) return openPrs.find(p => p.number === Number(prMatch[1])) ?? defaultPr
     if (path.includes('/pulls?state=open&base=main')) return openPrs
-    throw new Error(`Unexpected request ${path}`)
+    if (path.includes('/actions/workflows/sdlc.yml/runs?')) {
+      const sha = new URL(`https://x${path}`).searchParams.get('head_sha')
+      return { workflow_runs: runsByHead[sha] ?? [] }
+    }
+    const jobsMatch = path.match(/\/actions\/runs\/(\d+)\/jobs\?filter=latest$/)
+    if (jobsMatch) return { jobs: jobsByRun[jobsMatch[1]] ?? [] }
+    throw new Error(`Unexpected request ${method} ${path}`)
   }
-  const loadCred = loadImpl ?? (async (_a, repo) => ({ credential: { repo } }))
-  const checkPr = checkImpl ?? (async (a, repo, num, opts) => {
-    await opts.credentialLoader(a, repo)
-    checked.push({ repo, num, mode: opts.mode, evalId: opts.evalId })
-    return { valid: true }
-  })
   const ev = event ?? { issue: { number: 7, pull_request: {} }, workflow_run: { run_attempt: 1 } }
   const errors = []
   const exit = (code = 0) => {
@@ -132,71 +153,66 @@ async function runGrantValid({ kind = 'schedule', prs = undefined, event = undef
   let thrown = null
   try {
     await run(
-      { env: { GITHUB_REPOSITORY: 'JamesMillerBlog/blog', GITHUB_EVENT_NAME: kind, GITHUB_EVENT_PATH: 'synthetic.json', GITHUB_RUN_ID: runId }, exit },
+      { env: { GITHUB_REPOSITORY: 'JamesMillerBlog/blog', GITHUB_EVENT_NAME: kind, GITHUB_EVENT_PATH: 'synthetic.json' }, exit },
       () => JSON.stringify(ev),
       () => api,
       async (request, path) => request(path),
-      loadCred,
-      checkPr,
       { log() {}, error(msg) { errors.push(msg) } }
     )
   } catch (err) {
-    if (err.exitCode === 0) return { calls, checked, exited, errors, thrown: null }
+    if (err.exitCode === 0) return { calls, reruns, exited, errors, thrown: null }
     thrown = err
   }
-  return { calls, checked, exited, errors, thrown }
+  return { calls, reruns, exited, errors, thrown }
 }
 
-for (const kind of ['schedule', 'workflow_dispatch', 'workflow_run', 'issue_comment']) {
-  test(`${kind} evaluates PRs via checkPullRequest in passkey mode`, async () => {
-    const res = await runGrantValid({ kind })
-    assert.equal(res.thrown, null)
-    assert.deepEqual(res.checked, [{ repo: 'JamesMillerBlog/blog', num: 7, mode: 'passkey', evalId: '99' }])
-  })
-}
-
-test('grant comment checks only its PR, without enumerating other PRs', async () => {
-  const res = await runGrantValid({ kind: 'issue_comment' })
-  assert.equal(res.thrown, null)
-  assert.ok(res.calls.every(call => !call.path.includes('/pulls?')))
-  assert.equal(res.checked.length, 1)
-})
-
-test('sweep skips closed or non-main PRs and continues past per-PR failures', async () => {
-  const prs = [
-    { number: 1, state: 'closed', base: { ref: 'main' } },
-    { number: 2, state: 'open', base: { ref: 'dev' } },
-    { number: 3, state: 'open', base: { ref: 'main' } },
-    { number: 4, state: 'open', base: { ref: 'main' } },
-  ]
-  const seen = []
-  const res = await runGrantValid({
-    kind: 'schedule',
-    prs,
-    checkImpl: async (_a, _r, num) => {
-      seen.push(num)
-      if (num === 3) throw new Error('boom-3')
-      return { valid: true }
+test('blog issue_comment scopes to its PR, targets sdlc.yml, and reruns failed native grant job', async () => {
+  const head = 'a'.repeat(40)
+  const res = await runRecheck({
+    kind: 'issue_comment',
+    runsByHead: {
+      [head]: [{ id: 101, event: 'pull_request', head_sha: head, path: '.github/workflows/sdlc.yml', status: 'completed' }],
+    },
+    jobsByRun: {
+      101: [{ id: 5001, name: 'sdlc / grant-valid', status: 'completed', conclusion: 'failure' }],
     },
   })
-  assert.deepEqual(seen, [3, 4])
-  assert.equal(res.thrown?.message, 'boom-3')
-  assert.ok(res.errors.some(msg => msg.includes('PR 3: boom-3')))
+  assert.equal(res.thrown, null)
+  assert.ok(res.calls.every(c => !c.path.includes('/pulls?')))
+  assert.ok(res.calls.some(c => c.path.includes('/actions/workflows/sdlc.yml/runs?')))
+  assert.deepEqual(res.reruns, ['/repos/JamesMillerBlog/blog/actions/jobs/5001/rerun'])
 })
 
-test('workflow_run attempt > 1 and non-PR issue_comment exit early', async () => {
-  const r1 = await runGrantValid({ kind: 'workflow_run', event: { workflow_run: { run_attempt: 2 } } })
+test('schedule sweep reruns cancelled jobs, skips successful jobs, and ignores closed/non-main PRs', async () => {
+  const h1 = '1'.repeat(40)
+  const h2 = '2'.repeat(40)
+  const prs = [
+    { number: 1, state: 'closed', base: { ref: 'main' }, head: { sha: h1 } },
+    { number: 2, state: 'open', base: { ref: 'dev' }, head: { sha: h1 } },
+    { number: 3, state: 'open', base: { ref: 'main' }, head: { sha: h1 } },
+    { number: 4, state: 'open', base: { ref: 'main' }, head: { sha: h2 } },
+  ]
+  const res = await runRecheck({
+    kind: 'schedule',
+    prs,
+    runsByHead: {
+      [h1]: [{ id: 201, event: 'pull_request', head_sha: h1, path: '.github/workflows/sdlc.yml', status: 'completed' }],
+      [h2]: [{ id: 202, event: 'pull_request', head_sha: h2, path: '.github/workflows/sdlc.yml', status: 'completed' }],
+    },
+    jobsByRun: {
+      201: [{ id: 6001, name: 'sdlc / grant-valid', status: 'completed', conclusion: 'cancelled' }],
+      202: [{ id: 6002, name: 'sdlc / grant-valid', status: 'completed', conclusion: 'success' }],
+    },
+  })
+  assert.equal(res.thrown, null)
+  assert.deepEqual(res.reruns, ['/repos/JamesMillerBlog/blog/actions/jobs/6001/rerun'])
+})
+
+test('workflow_run attempt > 1 and non-PR issue_comment exit early without API calls', async () => {
+  const r1 = await runRecheck({ kind: 'workflow_run', event: { workflow_run: { run_attempt: 2 } } })
   assert.equal(r1.exited, true)
-  assert.equal(r1.checked.length, 0)
-  const r2 = await runGrantValid({ kind: 'issue_comment', event: { issue: { number: 7 } } })
+  assert.equal(r1.calls.length, 0)
+  const r2 = await runRecheck({ kind: 'issue_comment', event: { issue: { number: 7 } } })
   assert.equal(r2.exited, true)
-  assert.equal(r2.checked.length, 0)
-})
-
-// JAM-358 / JAM-373 concurrency: one slot per PR for grant/exception comments; never cancel in progress.
-test('grant and exception comments get a per-PR concurrency slot and never cancel in progress', () => {
-  assert.match(grantValidWorkflow, /group: >-\n\s+sdlc-grant-valid-\$\{\{ \(github\.event_name == 'issue_comment' && github\.event\.issue\.pull_request != null && \(contains\(github\.event\.comment\.body, 'sdlc-grant-v2 '\) \|\| contains\(github\.event\.comment\.body, 'sdlc-grant-exception-v1 '\)/)
-  assert.match(grantValidWorkflow, /format\('skip-\{0\}', github\.run_id\)/)
-  assert.match(grantValidWorkflow, /cancel-in-progress: false/)
-  assert.doesNotMatch(grantValidWorkflow, /sdlc-grant-job-recheck/)
+  assert.equal(r2.calls.length, 0)
 })

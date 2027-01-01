@@ -1,5 +1,5 @@
 # ADMIN FILE: install at .github/workflows/contract-gate.yml on main.
-# Runs ONLY pinned agent-tools (c23cbef) via base-tools/ (pull_request_target).
+# Runs ONLY pinned agent-tools (0d48cb2) via base-tools/ (pull_request_target).
 # NEVER checks out or executes PR head code.
 # Uses two distinct check/job names (contract-gate-enrolled and
 # contract-gate-not-enrolled) chosen by classifyEnrollment so the grant page
@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: contract-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action == 'synchronize' && github.run_attempt == 1 }}
 
 jobs:
   classify:
@@ -46,7 +46,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: JamesMillerBlog/agent-tools
-          ref: c23cbef936280016c82dad25f3b2d6f5003190dc
+          ref: 0d48cb260b6e5ee336fdabcf650b30f6711e5cb9
           path: base-tools
           persist-credentials: false
       - name: 'Select Node.js version'
@@ -98,7 +98,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: JamesMillerBlog/agent-tools
-          ref: c23cbef936280016c82dad25f3b2d6f5003190dc
+          ref: 0d48cb260b6e5ee336fdabcf650b30f6711e5cb9
           path: base-tools
           persist-credentials: false
       - name: 'Select Node.js version'
@@ -141,7 +141,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: JamesMillerBlog/agent-tools
-          ref: c23cbef936280016c82dad25f3b2d6f5003190dc
+          ref: 0d48cb260b6e5ee336fdabcf650b30f6711e5cb9
           path: base-tools
           persist-credentials: false
       - name: 'Select Node.js version'

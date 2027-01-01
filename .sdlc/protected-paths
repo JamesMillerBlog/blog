@@ -7,3 +7,4 @@ scripts/orca/**
 bin/grant-valid.mjs
 .coderabbit.yaml
 rules/contract-grants.json
+rules/grant-credential.json

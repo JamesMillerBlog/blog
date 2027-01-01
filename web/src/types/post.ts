@@ -1,5 +1,10 @@
 import { type Author } from './author'
 
+export type FaqItem = {
+  question: string
+  answer: string
+}
+
 export type Post = {
   slug: string
   title: string
@@ -14,4 +19,5 @@ export type Post = {
   preview?: boolean
   draft?: boolean
   tags?: string[]
+  faq?: FaqItem[]
 }

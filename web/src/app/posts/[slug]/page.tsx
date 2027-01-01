@@ -10,6 +10,7 @@ import { PostHeader } from '@/app/posts/_components/post-header'
 import { AuthorBio } from '@/app/posts/_components/author-bio'
 import { RelatedPosts } from '@/app/posts/_components/related-posts'
 import { JsonLd } from '@/components/ui/json-ld'
+import { buildFaqJsonLd } from '@/common/utils/geo-checklist'
 import { BackButton } from '@/app/posts/_components/back-button'
 
 export default async function Post(props: Params) {
@@ -57,9 +58,12 @@ export default async function Post(props: Params) {
     },
   }
 
+  const faqJsonLd = buildFaqJsonLd(post.faq)
+
   return (
     <>
       <JsonLd data={jsonLd} />
+      {faqJsonLd && <JsonLd data={faqJsonLd} />}
       <main className="pt-32 pb-20">
         <article>
           {/* Breadcrumb */}

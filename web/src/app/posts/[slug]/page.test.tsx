@@ -22,6 +22,19 @@ const mockPosts = [
     author: { name: 'James Miller', picture: '/author.jpg' },
   },
   {
+    slug: 'faq-post',
+    title: 'FAQ Post',
+    date: '2024-02-15',
+    excerpt: 'A post with FAQ entries',
+    coverImage: '/faq.jpg',
+    ogImage: { url: 'https://example.com/og-faq.jpg' },
+    content: 'FAQ post content',
+    draft: false,
+    tags: ['aws'],
+    faq: [{ question: 'What is GEO?', answer: 'Generative Engine Optimization.' }],
+    author: { name: 'James Miller', picture: '/author.jpg' },
+  },
+  {
     slug: 'draft-post',
     title: 'Draft Post',
     date: '2024-06-01',
@@ -191,8 +204,12 @@ describe('Post page', () => {
     it('returns slug params for all posts', async () => {
       const { generateStaticParams } = await import('./page')
       const params = await generateStaticParams()
-      expect(params).toHaveLength(2)
-      expect(params.map((p: { slug: string }) => p.slug)).toEqual(['visible-post', 'draft-post'])
+      expect(params).toHaveLength(3)
+      expect(params.map((p: { slug: string }) => p.slug)).toEqual([
+        'visible-post',
+        'faq-post',
+        'draft-post',
+      ])
     })
   })
 
@@ -213,6 +230,17 @@ describe('Post page', () => {
       const { render } = await import('@testing-library/react')
       const { container } = render(element)
       expect(container.querySelector('[data-testid="post-header"]')).toBeInTheDocument()
+      const scripts = Array.from(container.querySelectorAll('[data-testid="json-ld"]'))
+      expect(scripts.map((el) => el.getAttribute('data-type'))).toEqual(['BlogPosting'])
+    })
+
+    it('renders both BlogPosting and FAQPage JSON-LD when post has faq items', async () => {
+      const { default: Post } = await import('./page')
+      const element = await Post(makeParams('faq-post'))
+      const { render } = await import('@testing-library/react')
+      const { container } = render(element)
+      const scripts = Array.from(container.querySelectorAll('[data-testid="json-ld"]'))
+      expect(scripts.map((el) => el.getAttribute('data-type'))).toEqual(['BlogPosting', 'FAQPage'])
     })
   })
 })
